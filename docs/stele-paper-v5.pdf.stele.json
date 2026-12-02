@@ -1,0 +1,18 @@
+{
+  "protocol": "stele",
+  "v": 1,
+  "network": "mainnet",
+  "txid": "G4ITK5VJ37GJIEZDEXK5JVW3KG45LR2RT4YZ3RKRECJ2P4EHQ64A",
+  "round": 67520087,
+  "signer": "XMCUZFMJK5BQL5XMYSPY3UWQ5BEBL3MXEK3NXOTV5JDTXG5EGK6Q6RUZJ4",
+  "alg": "sha512",
+  "file": {
+    "name": "stele-paper-v5.pdf",
+    "hash": "e3da8ceb09bed61dd1a37c623ba8e56c3dff35e6666ffb7db6351d8c314be89afdc6706c5e86865c053908822901d277bc11bd901262945de635c86b2595ee87"
+  },
+  "salt": "c8c35aa5c0f63a1e36fb70f4da3c40ab74ea00ef0810b8c13278bd8337a1a34a",
+  "merkle": {
+    "index": 0,
+    "path": []
+  }
+}
