@@ -1,0 +1,2 @@
+# Test-vector inputs must stay byte-exact on every OS (no CRLF conversion).
+test-vectors/files/** binary

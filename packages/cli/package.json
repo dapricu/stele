@@ -1,0 +1,32 @@
+{
+  "name": "stele",
+  "version": "0.3.0",
+  "description": "Stele CLI: post-quantum (Falcon-1024) signing and timestamping of files on Algorand. v0.1: Testnet only.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "bin": {
+    "stele": "./dist/index.js"
+  },
+  "files": [
+    "dist",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@algorandfoundation/falcon-wasm": "1.0.1",
+    "@stele/core": "workspace:*",
+    "algosdk": "3.9.0",
+    "pdf-lib": "1.17.1",
+    "qrcode": "1.5.4"
+  },
+  "devDependencies": {
+    "@types/qrcode": "1.5.6"
+  }
+}

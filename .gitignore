@@ -1,0 +1,17 @@
+node_modules/
+dist/
+coverage/
+*.tsbuildinfo
+
+# Stele account keys: NEVER commit these.
+.stele/
+*.stele-key.json
+
+# Receipts produced while trying the CLI out (keep test-vector receipts if any are added)
+*.stele.json
+*.stele.json.pending
+*.stele.pdf
+
+# Private working notes, kept locally only
+SPEC.md
+PROMPT-*.md
