@@ -79,9 +79,10 @@ installation guide at <https://pnpm.io/installation> instead.
 
 ### Step 4. Download Stele
 
-Choose **one** of these (while the repository is private, you need to be signed in to GitHub with access to it):
+Choose **one** of these:
 
-- **Without Git (easiest):** on the project's GitHub page, click the green
+- **Without Git (easiest):** on the project's GitHub page,
+  <https://github.com/dapricu/stele>, click the green
   **Code** button, then **Download ZIP**. Unzip it somewhere you will remember,
   for example your Documents folder.
 - **With Git:** if you have [Git](https://git-scm.com) installed:
