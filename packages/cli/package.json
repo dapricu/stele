@@ -1,32 +1,55 @@
 {
-  "name": "stele",
-  "version": "0.3.0",
-  "description": "Stele CLI: post-quantum (Falcon-1024) signing and timestamping of files on Algorand. v0.1: Testnet only.",
+  "name": "stele-cli",
+  "version": "0.4.0",
+  "description": "Post-quantum (Falcon-1024) signing and timestamping of files and folders on Algorand. Installs the `stele` command.",
+  "keywords": [
+    "algorand",
+    "falcon",
+    "post-quantum",
+    "signature",
+    "timestamp",
+    "notary",
+    "provenance",
+    "cli"
+  ],
+  "homepage": "https://github.com/dapricu/stele#readme",
+  "bugs": "https://github.com/dapricu/stele/issues",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/dapricu/stele.git",
+    "directory": "packages/cli"
+  },
+  "author": "Shark (shark.lumirogue.algo)",
   "license": "Apache-2.0",
   "type": "module",
   "bin": {
-    "stele": "./dist/index.js"
+    "stele": "dist/index.js"
   },
   "files": [
-    "dist",
-    "LICENSE"
+    "dist/index.js",
+    "LICENSE",
+    "README.md"
   ],
   "engines": {
     "node": ">=22"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.build.json",
+    "build": "node build.mjs",
+    "prepack": "node build.mjs",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run"
   },
   "dependencies": {
     "@algorandfoundation/falcon-wasm": "1.0.1",
-    "@stele/core": "workspace:*",
+    "@msgpack/msgpack": "3.1.3",
+    "@noble/hashes": "2.4.0",
     "algosdk": "3.9.0",
     "pdf-lib": "1.17.1",
     "qrcode": "1.5.4"
   },
   "devDependencies": {
-    "@types/qrcode": "1.5.6"
+    "@stele/core": "workspace:*",
+    "@types/qrcode": "1.5.6",
+    "esbuild": "0.28.2"
   }
 }

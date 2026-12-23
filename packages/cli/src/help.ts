@@ -87,18 +87,27 @@ const RECEIPT_OPTION: OptionDef = {
 export const COMMANDS: CommandDef[] = [
   {
     name: 'sign',
-    args: '<files…>',
+    args: '<files or folders…>',
     files: 'many',
-    summary: 'Sign and timestamp files on Algorand',
+    summary: 'Sign and timestamp files or whole folders on Algorand',
     description: [
       'Fingerprints each file (files never leave this computer) and records them all',
       'in ONE 0-ALGO self-payment signed with your Falcon-1024 key: same cost for 1',
       'or 1,000 files. Writes <file>.stele.json next to every file.',
       'Wildcards like *.pdf are expanded by Stele itself, in any shell.',
+      'For a folder, writes <folder>.stele-manifest.json next to it (a list of all its',
+      'files and their fingerprints) and signs that list.',
       'Needs a key: create one with "stele keygen".',
     ],
     options: [
       { flag: '--tag <label>', name: 'tag', type: 'string', help: 'PUBLIC label stored on-chain, at most 32 UTF-8 bytes.' },
+      {
+        flag: '--exclude <pattern>',
+        name: 'exclude',
+        type: 'string',
+        multiple: true,
+        help: 'Leave these out of a folder: a name (node_modules, *.tmp) or a path inside it (build/cache). Repeatable. Always left out: .git, .stele, .DS_Store, Thumbs.db.',
+      },
       { flag: '--pdf', name: 'pdf', type: 'boolean', help: 'Also write a PDF certificate per file (<file>.stele.pdf).' },
       { flag: '--yes', name: 'yes', type: 'boolean', help: 'On Mainnet, skip typing "mainnet" to confirm (for scripts).' },
       KEY_OPTION,
@@ -110,23 +119,26 @@ export const COMMANDS: CommandDef[] = [
       'stele sign thesis.pdf',
       'stele sign chapter1.docx chapter2.docx data.csv',
       'stele sign "results/*.csv" --tag "dataset v2" --pdf',
+      'stele sign my-dataset --exclude "*.tmp"',
       'stele sign report.docx --account ABCD…XYZ',
     ],
   },
   {
     name: 'verify',
-    args: '<file>',
+    args: '<file or folder>',
     files: 'one',
-    summary: 'Check a file against its receipt and the chain',
+    summary: 'Check a file or folder against its receipt and the chain',
     description: [
       'Recomputes the fingerprint, reads the transaction from the raw Algorand block,',
       'verifies the Falcon-1024 signature locally and reports who signed and when.',
       'Also checks whether the signer has revoked it (exit code 4 if so), and shows',
       'the identities the signer declared, confirmed only when both sides agree.',
+      'For a folder, also lists every file changed, missing or added since it was signed.',
       'Follows the network named in the receipt. Needs no key and no passphrase.',
     ],
     options: [
       RECEIPT_OPTION,
+      { flag: '--manifest <path>', name: 'manifest', type: 'string', help: 'For a folder: its manifest. Default: <folder>.stele-manifest.json.' },
       { flag: '--json', name: 'json', type: 'boolean', help: 'Machine-readable output.' },
       {
         flag: '--skip-revocation-check',
@@ -140,6 +152,7 @@ export const COMMANDS: CommandDef[] = [
     examples: [
       'stele verify thesis.pdf',
       'stele verify thesis.pdf --receipt thesis.pdf.stele.pdf',
+      'stele verify my-dataset',
       'stele verify thesis.pdf --algod https://node-a.example --algod https://node-b.example',
     ],
   },

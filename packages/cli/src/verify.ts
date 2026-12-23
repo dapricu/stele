@@ -1,9 +1,16 @@
 import { existsSync, readFileSync, statSync } from 'node:fs';
+import { basename, resolve } from 'node:path';
 import {
+  MANIFEST_SUFFIX,
+  ManifestError,
   RECEIPT_SUFFIX,
   ReceiptError,
   UnavailableError,
+  bytesEqual,
+  fingerprint,
+  folderMatches,
   identityLabel,
+  parseManifest,
   parseReceipt,
   verifyOnline,
   type IdentityStatus,
@@ -15,11 +22,14 @@ import {
 import { CliError, NETWORK_LABEL, nodeIdentityEnv } from './chain.js';
 import { chainSources, forNetwork, type Config } from './config.js';
 import { hashFile } from './files.js';
+import { checkFolder, manifestPathFor, type FolderCheck } from './folder.js';
 import { receiptFromPdf } from './pdf.js';
-import { clean, row, status, type Style } from './ui.js';
+import { clean, listShort, plural, row, status, type Style } from './ui.js';
 
 export interface VerifyOptions {
   receipt?: string;
+  /** Folder manifest (--manifest), when verifying a folder. */
+  manifest?: string;
   json?: boolean;
   skipRevocationCheck?: boolean;
   skipIdentityCheck?: boolean;
@@ -52,38 +62,132 @@ export interface Verification {
  * (verifyOnline), shared with the browser verifier.
  */
 export async function verifyCommand(filePath: string, cfg: Config, opts: VerifyOptions): Promise<number> {
+  if (existsSync(filePath) && statSync(filePath).isDirectory()) return verifyFolder(filePath, cfg, opts);
+  if (opts.manifest !== undefined) throw new CliError('--manifest only applies when verifying a folder');
   const v = await runVerification(filePath, opts.receipt, cfg, opts);
   if (opts.json) {
-    opts.log(
+    opts.log(JSON.stringify(verificationJson(v), null, 2));
+  } else {
+    printVerification(v, opts.log, opts.style);
+    if (v.result.valid && filePath.endsWith(MANIFEST_SUFFIX)) {
+      opts.log(opts.style.yellow('This checked the signed list only, not the files in it. To check them: stele verify <folder>'));
+    }
+  }
+  return exitCode(v);
+}
+
+function verificationJson(v: Verification) {
+  return {
+    file: v.filePath,
+    receipt: v.receiptPath,
+    network: v.network,
+    algodNodes: v.nodes,
+    ...v.result,
+    revoked: v.revokedBy.length > 0,
+    revocationCheck: v.revocationCheck,
+    revocations: v.revokedBy,
+    identityCheck: v.identityCheck,
+    ...(v.identityError ? { identityError: v.identityError } : {}),
+    identities: v.identities.map((i) => ({
+      identity: i.ref.id,
+      declaredRound: i.round,
+      declaredTxid: i.txid,
+      ...(i.declaredAt ? { declaredAt: i.declaredAt } : {}),
+      ...i.confirmation,
+    })),
+  };
+}
+
+/** Manifests are read into memory; this allows roughly two million files. */
+const MAX_MANIFEST_BYTES = 400 * 1024 * 1024;
+
+/**
+ * Verify a folder: first that its manifest was signed, then that the folder
+ * holds exactly the files the manifest lists. `valid` means both. Any
+ * difference (changed, missing or added files) is exit code 1.
+ */
+async function verifyFolder(folder: string, cfg: Config, opts: VerifyOptions): Promise<number> {
+  const { log, style: s } = opts;
+  const manifestPath = opts.manifest ?? manifestPathFor(folder);
+  if (!existsSync(manifestPath)) {
+    throw new CliError(`no manifest found at ${manifestPath}. If this folder was signed with Stele, give its manifest with --manifest <path>.`);
+  }
+  if (statSync(manifestPath).size > MAX_MANIFEST_BYTES) throw new CliError(`${manifestPath} is too large to be read`);
+  const v = await runVerification(manifestPath, opts.receipt, cfg, opts);
+  const fail = (reason: string) => {
+    if (opts.json) log(JSON.stringify({ folder, manifest: manifestPath, ...verificationJson(v), valid: false, signatureValid: v.result.valid, reason }, null, 2));
+    else {
+      log(`${status(s, false, 'INVALID')}  ${clean(folder)}`);
+      log(row(s, 'reason', clean(reason)));
+    }
+    return 1;
+  };
+  if (!v.result.valid) return fail(`manifest ${manifestPath}: ${v.result.reason}`);
+
+  // Parse exactly the bytes whose signature was just checked.
+  const bytes = new Uint8Array(readFileSync(manifestPath));
+  if (!bytesEqual(fingerprint(bytes), v.receipt!.file.hash)) throw new CliError(`${manifestPath} changed while it was being checked`);
+  let check: FolderCheck;
+  let signedAs: string;
+  let total: number;
+  try {
+    const manifest = parseManifest(new TextDecoder().decode(bytes));
+    signedAs = manifest.folder;
+    total = manifest.files.length;
+    if (!opts.json) log(s.dim(`Checking ${plural(total, 'file')}…`));
+    check = await checkFolder(folder, manifest);
+  } catch (e) {
+    if (e instanceof ManifestError) return fail(`manifest ${manifestPath}: ${e.message}`);
+    throw e;
+  }
+  const matches = folderMatches(check);
+  const revoked = v.revokedBy.length > 0;
+
+  if (opts.json) {
+    log(
       JSON.stringify(
         {
-          file: v.filePath,
-          receipt: v.receiptPath,
-          network: v.network,
-          algodNodes: v.nodes,
-          ...v.result,
-          revoked: v.revokedBy.length > 0,
-          revocationCheck: v.revocationCheck,
-          revocations: v.revokedBy,
-          identityCheck: v.identityCheck,
-          ...(v.identityError ? { identityError: v.identityError } : {}),
-          identities: v.identities.map((i) => ({
-            identity: i.ref.id,
-            declaredRound: i.round,
-            declaredTxid: i.txid,
-            ...(i.declaredAt ? { declaredAt: i.declaredAt } : {}),
-            ...i.confirmation,
-          })),
+          folder,
+          manifest: manifestPath,
+          ...verificationJson(v),
+          valid: matches,
+          signatureValid: true,
+          ...(matches ? {} : { reason: 'the folder does not match its signed manifest' }),
+          files: { signed: total, unchanged: check.unchanged, changed: check.changed, missing: check.missing, added: check.added, notChecked: check.excluded },
         },
         null,
         2,
       ),
     );
-  } else {
-    printVerification(v, opts.log, opts.style);
+    return matches ? exitCode(v) : 1;
   }
-  return exitCode(v);
+
+  const word = !matches ? 'CHANGED' : revoked ? 'REVOKED' : 'VALID';
+  log(`${status(s, matches && !revoked, word)}  ${s.bold(clean(folder))}`);
+  if (!matches) log(s.red('  The signature is genuine, but the folder is not as it was when it was signed.'));
+  if (revoked) printRevokedNote(v, log, s);
+  log('');
+  const counts = [
+    `${check.unchanged.toLocaleString('en-US')} of ${plural(total, 'signed file')} unchanged`,
+    ...(check.changed.length ? [`${check.changed.length} changed`] : []),
+    ...(check.missing.length ? [`${check.missing.length} missing`] : []),
+    ...(check.added.length ? [`${check.added.length} added`] : []),
+  ];
+  log(row(s, 'contents', counts.join(', ')));
+  for (const [label, list] of [['changed', check.changed], ['missing', check.missing], ['added', check.added]] as const) {
+    list.slice(0, MAX_LISTED).forEach((p, i) => log(row(s, i === 0 ? label : '', s.red(clean(p)))));
+    if (list.length > MAX_LISTED) log(row(s, '', s.dim(`… and ${list.length - MAX_LISTED} more (--json lists them all)`)));
+  }
+  if (check.excluded.length > 0) log(row(s, 'not checked', `${listShort(check.excluded)} ${s.dim('(left out by the signer)')}`));
+  if (signedAs !== basename(resolve(folder))) log(row(s, 'signed as', clean(signedAs)));
+  printDetails(v, log, s);
+  log('');
+  if (matches && !revoked) log(s.dim('These files existed byte for byte and were signed by this account no later than this time.'));
+  return matches ? exitCode(v) : 1;
 }
+
+/** Longest list of differing files printed in the terminal. */
+const MAX_LISTED = 20;
 
 export function exitCode(v: Verification): number {
   if (!v.result.valid) return 1;
@@ -101,6 +205,9 @@ export async function runVerification(
 ): Promise<Verification> {
   const receiptPath = receiptArg ?? filePath + RECEIPT_SUFFIX;
   if (!existsSync(filePath)) throw new CliError(`no such file: ${filePath}`);
+  if (statSync(filePath).isDirectory()) {
+    throw new CliError(`${filePath} is a folder. For its certificate, use its manifest: ${manifestPathFor(filePath)}`);
+  }
   if (!existsSync(receiptPath)) {
     throw new CliError(`no receipt found at ${receiptPath} (use --receipt <path>)`);
   }
@@ -173,14 +280,25 @@ export function printVerification(v: Verification, log: (line: string) => void, 
     log(row(s, 'reason', clean(r.reason)));
     return;
   }
-  const nodes = `${v.nodes} algod node${v.nodes > 1 ? 's' : ''}`;
   const revoked = v.revokedBy.length > 0;
   log(`${revoked ? status(s, false, 'REVOKED') : status(s, true, 'VALID')}  ${s.bold(clean(v.filePath))}`);
-  if (revoked) {
-    log(s.red('  The signature is genuine, but the signer has since revoked signatures made after'));
-    log(s.red(`  round ${v.revokedBy[0]!.revokeAfter}. Treat this one as no longer endorsed by them.`));
-  }
+  if (revoked) printRevokedNote(v, log, s);
   log('');
+  printDetails(v, log, s);
+  log('');
+  if (!revoked) log(s.dim('The file existed byte for byte and was signed by this account no later than this time.'));
+}
+
+function printRevokedNote(v: Verification, log: (line: string) => void, s: Style): void {
+  log(s.red('  The signature is genuine, but the signer has since revoked signatures made after'));
+  log(s.red(`  round ${v.revokedBy[0]!.revokeAfter}. Treat this one as no longer endorsed by them.`));
+}
+
+/** Who signed, how and when: the rows shared by files and folders. */
+function printDetails(v: Verification, log: (line: string) => void, s: Style): void {
+  const r = v.result;
+  if (!r.valid) return;
+  const nodes = `${v.nodes} algod node${v.nodes > 1 ? 's' : ''}`;
   log(row(s, 'signer', r.signer));
   printIdentities(v, log, s);
   if (r.authorizer) log(row(s, 'auth key', `${r.authorizer} ${s.dim('(rekeyed account)')}`));
@@ -196,8 +314,6 @@ export function printVerification(v: Verification, log: (line: string) => void, 
   }
   if (v.revocationCheck === 'skipped') log(row(s, 'warning', s.yellow('revocations were not checked (--skip-revocation-check)')));
   for (const w of r.warnings) log(row(s, 'warning', s.yellow(clean(w))));
-  log('');
-  if (!revoked) log(s.dim('The file existed byte for byte and was signed by this account no later than this time.'));
 }
 
 /** Identity lines: confirmed links first, then unconfirmed claims, clearly marked. */

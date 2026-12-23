@@ -65,3 +65,13 @@ export function clean(text: string): string {
     return code <= 0xff ? '\\x' + code.toString(16).padStart(2, '0') : '\\u' + code.toString(16).padStart(4, '0');
   });
 }
+
+export function plural(n: number, noun: string): string {
+  return `${n.toLocaleString('en-US')} ${noun}${n === 1 ? '' : 's'}`;
+}
+
+/** The first few names, safe to print, and how many more there are. */
+export function listShort(names: readonly string[], max = 5): string {
+  const shown = names.slice(0, max).map(clean).join(', ');
+  return names.length > max ? `${shown} and ${names.length - max} more` : shown;
+}

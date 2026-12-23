@@ -67,7 +67,7 @@ describe('help and argument handling', () => {
     expect(io.stderr.join()).toMatch(/needs a file/);
     io = capture();
     expect(await run(['verify', 'a', 'b'], io)).toBe(2);
-    expect(io.stderr.join()).toMatch(/one file at a time/);
+    expect(io.stderr.join()).toMatch(/one file or folder at a time/);
     io = capture();
     expect(await run(['keygen', 'oops.txt'], io)).toBe(2);
     expect(io.stderr.join()).toMatch(/takes no file arguments/);

@@ -10,3 +10,4 @@ export * from './revocation.js';
 export * from './identity-id.js';
 export * from './identity.js';
 export * from './online.js';
+export * from './manifest.js';

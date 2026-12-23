@@ -20,9 +20,12 @@ describe('expandFileArgs', () => {
     const c = join(dir, 'c.txt');
     expect(expandFileArgs([c, join(dir, '*.csv'), c, join(dir, 'a.csv')])).toEqual([c, join(dir, 'a.csv'), join(dir, 'b.csv')]);
   });
-  it('explains missing files, folders and empty matches', () => {
+  it('keeps folders that are named, but never picks them by wildcard', () => {
+    expect(expandFileArgs([join(dir, 'sub')])).toEqual([join(dir, 'sub')]);
+    expect(() => expandFileArgs([join(dir, 'su*')])).toThrow(/no files match/);
+  });
+  it('explains missing files and empty matches', () => {
     expect(() => expandFileArgs([join(dir, 'nope.txt')])).toThrow(/no such file/);
-    expect(() => expandFileArgs([join(dir, 'sub')])).toThrow(/not a file/);
     expect(() => expandFileArgs([join(dir, '*.docx')])).toThrow(/no files match/);
     expect(() => expandFileArgs([join(dir, 's*', 'x.txt')])).toThrow(/only supported in the file name/);
   });
@@ -30,6 +33,7 @@ describe('expandFileArgs', () => {
     expect(isSteleArtifact('x.pdf.stele.json')).toBe(true);
     expect(isSteleArtifact('x.pdf.stele.pdf')).toBe(true);
     expect(isSteleArtifact('x.stele.json.pending')).toBe(true);
+    expect(isSteleArtifact('data.stele-manifest.json')).toBe(true);
     expect(isSteleArtifact('stele.json')).toBe(false);
   });
 });

@@ -140,5 +140,21 @@ const vectors = {
   ].map(([action, id]) => ({ action, id, note: hex(identityNote(action, id)) })),
 };
 
+// --- folder manifest: the exact text that gets signed for test-vectors/files/ ---
+const manifestFiles = ['empty.bin', 'hello.txt', 'pattern.bin', 'unicode.txt']; // sorted by UTF-8 bytes
+const manifestText = [
+  '{',
+  '  "stele-manifest": 1,',
+  '  "folder": "files",',
+  '  "alg": "sha512",',
+  '  "exclude": ["*.tmp",".git"],', // also sorted
+  '  "files": [',
+  manifestFiles.map((f) => `    {"path":"${f}","size":${file(f).length},"sha512":"${hex(sha512(file(f)))}"}`).join(',\n'),
+  '  ]',
+  '}',
+  '',
+].join('\n');
+vectors.manifest = { folder: 'files', exclude: ['*.tmp', '.git'], text: manifestText, hash: hex(sha512(Buffer.from(manifestText, 'utf8'))) };
+
 writeFileSync(join(here, 'vectors.json'), JSON.stringify(vectors, null, 2) + '\n');
 console.log('wrote test-vectors/vectors.json');

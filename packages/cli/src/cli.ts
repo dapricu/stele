@@ -93,7 +93,7 @@ async function dispatch(argv: string[], io: Io): Promise<number> {
     throw new CliError(
       cmd.noun
         ? `stele ${cmd.name} takes one argument, ${noun} (got ${positionals.length}).`
-        : `stele ${cmd.name} checks one file at a time (got ${positionals.length}). Each file has its own receipt; run it once per file.`,
+        : `stele ${cmd.name} checks one ${cmd.name === 'verify' ? 'file or folder' : 'file'} at a time (got ${positionals.length}). Each has its own receipt; run it once for each.`,
     );
   }
   const file = positionals[0]!;
@@ -113,11 +113,12 @@ async function dispatch(argv: string[], io: Io): Promise<number> {
   const common = { log: io.out, style: s };
   switch (cmd.name) {
     case 'sign':
-      return signCommand(positionals, cfg, { ...common, tag: v.tag as string | undefined, pdf: Boolean(v.pdf), yes: Boolean(v.yes), version: VERSION });
+      return signCommand(positionals, cfg, { ...common, tag: v.tag as string | undefined, exclude: v.exclude as string[] | undefined, pdf: Boolean(v.pdf), yes: Boolean(v.yes), version: VERSION });
     case 'verify':
       return verifyCommand(file, cfg, {
         ...common,
         receipt: v.receipt as string | undefined,
+        manifest: v.manifest as string | undefined,
         json: Boolean(v.json),
         skipRevocationCheck: Boolean(v['skip-revocation-check']),
         skipIdentityCheck: Boolean(v['skip-identity-check']),

@@ -14,35 +14,29 @@ permission. The [Protocol](#protocol) section below has every rule needed to
 write an independent verifier, so proofs stay checkable even if this project
 disappears.
 
-> **v0.3:** runs on Algorand **Mainnet** and Testnet, with batches,
-> revocation, PDF certificates and identity declarations (ORCID, DNS, website)
-> confirmed in both directions. See [Networks and Mainnet](#networks-and-mainnet).
+> **v0.4:** installs with one command, signs **whole folders**, and has a
+> [GitHub Action](#github-action). Runs on Algorand **Mainnet** and Testnet; see
+> [Networks and Mainnet](#networks-and-mainnet).
 
 ## Packages
 
 | Package | What it is |
 | --- | --- |
-| [`@stele/core`](packages/core) | Fingerprints, salts, Merkle tree, note and receipt encoding, and the complete online verification (raw blocks, revocations, identities). No Node-only APIs. |
-| [`stele`](packages/cli) | Node.js CLI: `keygen`, `sign`, `verify`, `pdf`, `revoke`, `link`, `unlink`, `identity`. |
+| [`@stele/core`](packages/core) | Fingerprints, salts, Merkle tree, note, receipt and folder manifest encoding, and the complete online verification (raw blocks, revocations, identities). No Node-only APIs. Compiled into the CLI; not on npm by itself. |
+| [`stele-cli`](packages/cli) | The `stele` command, on npm: `keygen`, `sign`, `verify`, `pdf`, `revoke`, `link`, `unlink`, `identity`. |
 | [`test-vectors/`](test-vectors) | Sample files with fixed salts and the expected leaf, root and note bytes. |
 
 ## Install
 
 Stele is a **command-line tool**: you type commands such as `stele sign thesis.pdf`
-in a terminal window. You don't need to know how to program. Setting it up takes
-about ten minutes and works the same way on Windows, macOS and Linux.
-
-You will install two free programs (Node.js and pnpm), download Stele, build it
-once, and create a short command so that typing `stele` runs it.
+in a terminal window. You don't need to know how to program. It works the same
+way on Windows, macOS and Linux.
 
 ### Step 1. Open a terminal
 
 - **Windows:** press the Windows key, type `PowerShell` and press Enter.
 - **macOS:** press ⌘ + Space, type `Terminal` and press Enter.
 - **Linux:** open your distribution's *Terminal* application.
-
-Keep this window open: every command below is typed (or pasted) into it, followed
-by Enter.
 
 ### Step 2. Install Node.js
 
@@ -56,107 +50,20 @@ Stele runs on [Node.js](https://nodejs.org), version 22 or newer.
    node --version
    ```
 
-   You should see something like `v22.12.0` or `v24.11.0`. If you see
-   "command not found" or "not recognized", restart your computer and try again.
+   You should see `v22` or a higher number.
 
-### Step 3. Install pnpm
-
-[pnpm](https://pnpm.io) is the tool that downloads Stele's building blocks and
-builds it. Install it with the `npm` command that came with Node.js:
+### Step 3. Install Stele
 
 ```sh
-npm install --global pnpm@10
+npm install --global stele-cli
 ```
 
-Then check it worked:
-
-```sh
-pnpm --version
-```
-
-On macOS or Linux, if you get a "permission denied" error, follow the
-installation guide at <https://pnpm.io/installation> instead.
-
-### Step 4. Download Stele
-
-Choose **one** of these:
-
-- **Without Git (easiest):** on the project's GitHub page,
-  <https://github.com/dapricu/stele>, click the green
-  **Code** button, then **Download ZIP**. Unzip it somewhere you will remember,
-  for example your Documents folder.
-- **With Git:** if you have [Git](https://git-scm.com) installed:
-
-  ```sh
-  git clone https://github.com/dapricu/stele.git
-  ```
-
-Now move the terminal into that folder with `cd` followed by the folder's
-location. For example:
-
-```sh
-cd Documents/stele
-```
-
-Tip: type `cd ` (with a space) and then drag the folder from your file explorer
-onto the terminal window; it fills in the location for you.
-
-### Step 5. Build Stele
-
-Still in the Stele folder, run these two commands. The first downloads what
-Stele needs; the second builds it. Each takes a minute or less.
-
-```sh
-pnpm install
-pnpm build
-```
-
-### Step 6. Create the `stele` command
-
-So far Stele can be run as `node packages/cli/dist/index.js`, which is long to
-type. Create a short `stele` command instead. Replace the example location with
-the real location of your Stele folder.
-
-**Windows (PowerShell).** Run this once to add the command to your PowerShell
-profile, so it is there every time you open PowerShell:
-
-```powershell
-if (!(Test-Path $PROFILE)) { New-Item -ItemType File -Force $PROFILE }
-Add-Content $PROFILE 'function stele { node "C:\Users\YOU\Documents\stele\packages\cli\dist\index.js" @args }'
-```
-
-Close PowerShell and open it again. If you see a red message saying that
-*running scripts is disabled*, Windows is blocking your profile. In that case,
-paste this line each time you open PowerShell instead (it lasts until you close
-the window):
-
-```powershell
-function stele { node "C:\Users\YOU\Documents\stele\packages\cli\dist\index.js" @args }
-```
-
-**macOS (zsh, the default since 2019):**
-
-```sh
-echo 'alias stele="node $HOME/Documents/stele/packages/cli/dist/index.js"' >> ~/.zshrc
-source ~/.zshrc
-```
-
-**Linux (bash):**
-
-```sh
-echo 'alias stele="node $HOME/Documents/stele/packages/cli/dist/index.js"' >> ~/.bashrc
-source ~/.bashrc
-```
-
-### Step 7. Check that it works
+The package is called `stele-cli`; the command it installs is `stele`. Check it:
 
 ```sh
 stele --version
 stele help
 ```
-
-You should see the version number (for example `0.3.0`) and the list of
-commands. Stele is installed.
 
 ### Your first signature
 
@@ -169,10 +76,10 @@ stele verify my-document.pdf # 4. check it: should say VALID
 
 **Where your key lives.** By default `stele` looks for your key in a `.stele`
 folder inside the folder you are working in. If you sign files in different
-folders, tell Stele where your key is once and for all, by adding one more line
-to your profile (Step 6) *before* running `stele keygen`:
+folders, tell Stele where your key is once and for all, *before* running
+`stele keygen`:
 
-- Windows: `Add-Content $PROFILE '$env:STELE_KEY_FILE = "$HOME\.stele\testnet-key.json"'`
+- Windows: `[Environment]::SetEnvironmentVariable("STELE_KEY_FILE", "$HOME\.stele\testnet-key.json", "User")`
 - macOS: `echo 'export STELE_KEY_FILE="$HOME/.stele/testnet-key.json"' >> ~/.zshrc`
 - Linux: `echo 'export STELE_KEY_FILE="$HOME/.stele/testnet-key.json"' >> ~/.bashrc`
 
@@ -185,31 +92,34 @@ The rest of this README explains every command in detail (see [Usage](#usage)).
 
 ### Updating to a new version
 
-Download the new version (or run `git pull` in the Stele folder if you used
-Git), then, in the Stele folder:
-
 ```sh
-pnpm install
-pnpm build
+npm install --global stele-cli@latest
 ```
 
-Your key and your receipts are not affected.
+Your key and your receipts are not affected. If you installed v0.3 or earlier by
+hand, also remove the `stele` line you added to your profile then: it would keep
+running the old version.
 
 ### Troubleshooting
 
 | What you see | What to do |
 | --- | --- |
-| `node` / `pnpm` / `stele` is *not recognized* or *command not found* | Close the terminal and open a new one. For `stele`, check that the location in Step 6 is exactly where your Stele folder is. |
-| `Cannot find module …\dist\index.js` | You skipped Step 5, or the location in Step 6 is wrong. Run `pnpm build` in the Stele folder. |
-| *Running scripts is disabled on this system* (Windows) | Use the one-line command from Step 6 each time you open PowerShell. |
+| `node` / `npm` / `stele` is *not recognized* or *command not found* | Close the terminal and open a new one. |
+| *Running scripts is disabled on this system* (Windows) | Type `npm.cmd` instead of `npm` and `stele.cmd` instead of `stele`. |
+| *Permission denied* or `EACCES` when installing (macOS, Linux) | Follow [npm's guide](https://docs.npmjs.com/resolving-eacces-permissions-errors-when-installing-packages-globally); don't use `sudo`. |
 | `no key file at .stele/testnet-key.json` | You are in a different folder from where you created your key. Go back to that folder, or set `STELE_KEY_FILE` as described above. |
 | `account … has 0.000000 ALGO` | Fund your address (Testnet ALGO is free) and try again. |
 
 ### For developers
 
+To build from source instead, with [Git](https://git-scm.com) and
+[pnpm](https://pnpm.io) 10:
+
 ```sh
+git clone https://github.com/dapricu/stele.git
+cd stele
 pnpm install
-pnpm build
+pnpm build            # then: node packages/cli/dist/index.js help
 pnpm typecheck
 pnpm test
 ```
@@ -261,6 +171,37 @@ work in PowerShell too; receipts and certificates are never picked up by them.
 Files are hashed by streaming, so their size doesn't matter. Every receipt is
 written as a draft *before* the transaction is sent, so a crash can't lose a
 salt.
+
+#### Signing a folder
+
+```sh
+stele sign my-dataset
+stele sign my-project --exclude node_modules --exclude "*.tmp"
+stele verify my-dataset
+```
+
+This lists every file in the folder, at any depth, with its size and
+fingerprint. The list (the *manifest*) is written **next to** the folder as
+`my-dataset.stele-manifest.json`, with its receipt, and it is what gets signed.
+The folder itself is not touched, and the cost is that of one signature.
+
+`stele verify my-dataset` checks the signature, then compares the folder with
+the manifest. It lists every file that was **changed**, is **missing** or was
+**added**; any of them gives the result `CHANGED` and exit code 1. If the folder
+or its manifest has moved, pass `--manifest <path>`.
+
+- **Keep the manifest and its receipt.** Send both along with the folder.
+- `--exclude` takes a name, which matches at any depth (`node_modules`,
+  `*.tmp`), or a path inside the folder (`build/cache`). `.git`, `.stele`,
+  `.DS_Store` and `Thumbs.db` are always left out. The manifest records what was
+  left out, and `verify` shows it as *not checked*.
+- Symbolic links are not followed: a folder that contains them is refused
+  unless they are excluded. Empty folders, dates and permissions are not
+  recorded.
+- The manifest shows file names and unsalted fingerprints to whoever you give
+  it to. Nothing of that goes on-chain.
+- To sign a new state of the same folder, move the earlier manifest and receipt
+  somewhere safe first; Stele never replaces them.
 
 #### Signing as an existing account (rekey)
 
@@ -394,6 +335,31 @@ stele verify contract.pdf --receipt contract.pdf.stele.pdf
 the standard PDF fonts, which cannot draw some characters (for example CJK
 file names); those show as `?`, while the exact name stays in the embedded
 receipt.
+
+### GitHub Action
+
+Sign build results or datasets from a GitHub workflow:
+
+```yaml
+- uses: dapricu/stele@v0.4.0
+  with:
+    files: |
+      dist/app.zip
+      my-dataset
+    network: mainnet
+    key: ${{ secrets.STELE_KEY }}
+    passphrase: ${{ secrets.STELE_PASSPHRASE }}
+```
+
+Receipts and manifests are written next to the files; upload them with your
+release. Other inputs: `exclude`, `tag`, `account` and `version`. The action
+installs Node.js 24 in the job.
+
+**Use a key made only for this**, with a small balance, and never your personal
+one: anyone who can change your workflows can sign with it. Create it with
+`stele keygen --network mainnet --key ci-key.json`, then store the contents of
+that file (it is encrypted) and its passphrase as two repository secrets. If it
+leaks, `stele revoke` that key; signatures made with your own are not affected.
 
 ### Networks and Mainnet
 
@@ -607,6 +573,38 @@ verification result is unchanged and the identity is reported as not checked.
   means `parent = node(current, sibling)`. A level where the node moved up
   unpaired adds no step. With one file, `index` is 0 and `path` is empty.
 - Losing the receipt means losing the proof, because the salt exists only there.
+
+### Folder manifest
+
+A folder is signed by signing its manifest, a UTF-8 JSON file, exactly like any
+other file. Nothing changes on-chain or in the receipt.
+
+```json
+{
+  "stele-manifest": 1,
+  "folder": "my-dataset",
+  "alg": "sha512",
+  "exclude": [".DS_Store",".git",".stele","Thumbs.db"],
+  "files": [
+    {"path":"raw/a.csv","size":5,"sha512":"<hex SHA-512 of the file>"}
+  ]
+}
+```
+
+- `path` is relative to the folder, with `/` separators and in Unicode NFC,
+  without empty, `.` or `..` parts. Files are in strictly ascending order of the
+  UTF-8 bytes of `path`, so none appears twice.
+- `exclude` lists what was left out. A pattern without `/` matches the name of a
+  file or folder at any depth; one with `/` matches a path from the top. `*` is
+  any run of characters and `?` any one character, neither ever `/`; everything
+  else is literal and case-sensitive. Excluding a folder excludes its contents.
+- `folder` is informational, like `file.name` in a receipt.
+
+A verifier first [verifies](#verification) the manifest as a file, then lists
+the folder without following links, leaves out what `exclude` matches, and
+compares. The folder matches only if both lists have the same paths and every
+size and hash is equal. A link or special file never matches. The verifier must
+also say what it left out.
 
 ### Verification
 

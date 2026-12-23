@@ -9,6 +9,7 @@
 | `batches` | Tree format for v0.2: leaves, root, every Merkle path, note (n = 2, 3, 5; odd levels promote the last node) |
 | `revocations` | Note bytes for `{v: 1, revoke_after: R}` |
 | `identities` | Note bytes for `{link: id, v: 1}` and `{unlink: id, v: 1}` (ORCID, DNS and web identities) |
+| `manifest` | v0.4: the exact text of the folder manifest for `files/`, and its SHA-512 |
 
 Notes are `"stele1:"` followed by **canonical msgpack**: keys sorted bytewise
 (`alg, n, root, tag, v`), smallest integer/string forms, `root` as `bin 8`.

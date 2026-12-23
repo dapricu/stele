@@ -11,6 +11,7 @@ coverage/
 *.stele.json
 *.stele.json.pending
 *.stele.pdf
+*.stele-manifest.json
 
 # Private working notes, kept locally only
 SPEC.md

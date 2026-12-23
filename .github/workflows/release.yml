@@ -1,0 +1,55 @@
+name: Release
+
+# Pushing a tag such as v0.4.0 tests that version, packs the npm package, signs
+# it with Stele itself and opens a DRAFT GitHub release with the package and its
+# receipt. Nothing is public until the draft is published by hand, except the
+# signature, which is on-chain.
+#
+# Signing needs two repository secrets, STELE_KEY and STELE_PASSPHRASE (use a
+# key made only for this). Without them the draft is created unsigned.
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # create the draft release
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 24
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - run: pnpm typecheck
+      - run: pnpm test
+      - name: Check that the tag matches the version
+        run: test "$GITHUB_REF_NAME" = "v$(node packages/cli/dist/index.js --version)"
+      - name: Pack
+        run: pnpm --filter stele-cli pack --pack-destination "$GITHUB_WORKSPACE/release"
+      - name: Sign with Stele
+        env:
+          STELE_KEY: ${{ secrets.STELE_KEY }}
+          STELE_PASSPHRASE: ${{ secrets.STELE_PASSPHRASE }}
+          STELE_NETWORK: mainnet
+          STELE_FILES: release/*.tgz
+          STELE_BIN: packages/cli/dist/index.js
+        run: |
+          if [ -z "$STELE_KEY" ]; then
+            echo "::warning::STELE_KEY is not set: this release is not signed"
+            exit 0
+          fi
+          STELE_TAG="stele $GITHUB_REF_NAME" bash action/sign.sh
+      - name: Create the draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" release/* --repo "$GITHUB_REPOSITORY" --draft --verify-tag --title "Stele $GITHUB_REF_NAME" --generate-notes

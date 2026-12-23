@@ -4,12 +4,13 @@ import { basename, dirname, join, resolve } from 'node:path';
 import { CliError } from './chain.js';
 
 /**
- * Turn file arguments into a list of files.
+ * Turn file arguments into a list of files and folders.
  *
  * Wildcards (`*`, `?`) in the file-name part are expanded here, in that one
  * directory, because not every shell does it (PowerShell passes `*.pdf`
- * through unchanged). Directories are not walked. Duplicates are removed,
- * keeping the first occurrence, so the batch order is the order given.
+ * through unchanged). Wildcards pick files only; a folder is signed when it is
+ * named itself (see folder.ts). Duplicates are removed, keeping the first
+ * occurrence, so the batch order is the order given.
  */
 export function expandFileArgs(args: readonly string[]): string[] {
   const out: string[] = [];
@@ -27,7 +28,8 @@ export function expandFileArgs(args: readonly string[]): string[] {
     }
     if (existsSync(arg) || !/[*?]/.test(basename(arg))) {
       if (!existsSync(arg)) throw new CliError(`no such file: ${arg}`);
-      if (!statSync(arg).isFile()) throw new CliError(`${arg} is not a file (folders are not signed; use ${join(arg, '*')})`);
+      const st = statSync(arg);
+      if (!st.isFile() && !st.isDirectory()) throw new CliError(`${arg} is not a file or a folder`);
       add(arg);
       continue;
     }
@@ -56,9 +58,9 @@ export function pathKey(p: string, platform: NodeJS.Platform = process.platform)
   return platform === 'win32' || platform === 'darwin' ? abs.toLowerCase() : abs;
 }
 
-/** Receipts, certificates and drafts are never part of a batch picked by wildcard. */
+/** Receipts, certificates, drafts and folder manifests are never part of a batch picked by wildcard. */
 export function isSteleArtifact(name: string): boolean {
-  return /\.stele\.(json|pdf|json\.pending)$/i.test(name);
+  return /\.(stele\.(json|pdf|json\.pending)|stele-manifest\.json)$/i.test(name);
 }
 
 function globToRegExp(glob: string): RegExp {

@@ -286,5 +286,14 @@
       "id": "web:example.org",
       "note": "7374656c65313a82a6756e6c696e6baf7765623a6578616d706c652e6f7267a17601"
     }
-  ]
+  ],
+  "manifest": {
+    "folder": "files",
+    "exclude": [
+      "*.tmp",
+      ".git"
+    ],
+    "text": "{\n  \"stele-manifest\": 1,\n  \"folder\": \"files\",\n  \"alg\": \"sha512\",\n  \"exclude\": [\"*.tmp\",\".git\"],\n  \"files\": [\n    {\"path\":\"empty.bin\",\"size\":0,\"sha512\":\"cf83e1357eefb8bdf1542850d66d8007d620e4050b5715dc83f4a921d36ce9ce47d0d13c5d85f2b0ff8318d2877eec2f63b931bd47417a81a538327af927da3e\"},\n    {\"path\":\"hello.txt\",\"size\":12,\"sha512\":\"dbaabb836df7907fa56905957c96dcae71aa716d412b91457df00b0545348b9c663cd5c45f457f55d2e867da612c4a88e629c4a37f3a06f11bb31a1fab5bea38\"},\n    {\"path\":\"pattern.bin\",\"size\":1000,\"sha512\":\"b41d42e106eca6bf57123566b7ed1550c37d33af23afbfa8e302dfd44c988b3003a26b4140ef42f535e66ea424e7c4a31616307269e6d520a6508f726da23d0a\"},\n    {\"path\":\"unicode.txt\",\"size\":27,\"sha512\":\"b9db6cc4a79f5bf8483f2c1318c1fd2ab63d948fdfcc5cddd23ac656041a4466c697f84e394a33f053e285909f0494a29bbf5fb1cfaeface21c18ffe88576d94\"}\n  ]\n}\n",
+    "hash": "3ad5beac29d676b45df12f1b9f5f8131e000be95520ba81f09c8a0c29f05a17f86b6151ab71719864c1d63feaf51f61384d74645b9483e469e8c11daa0dc650f"
+  }
 }

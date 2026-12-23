@@ -11,7 +11,8 @@ export class CliError extends Error {
 export const NETWORK_LABEL: Record<NetworkName, string> = { testnet: 'Algorand Testnet', mainnet: 'Algorand Mainnet' };
 
 export function makeAlgod(url: string, token: string): algosdk.Algodv2 {
-  return new algosdk.Algodv2(token, url, '');
+  // No port argument: an empty one would erase the port in the URL (http://localhost:8080).
+  return new algosdk.Algodv2(token, url);
 }
 
 /** Refuse to continue unless the algod node is on `network`. */

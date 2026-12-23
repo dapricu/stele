@@ -1,0 +1,56 @@
+name: Sign with Stele
+description: Sign and timestamp files or folders on Algorand with a post-quantum (Falcon-1024) key.
+branding:
+  icon: check-circle
+  color: gray-dark
+
+inputs:
+  files:
+    description: Files or folders to sign, one per line. Wildcards work in file names. All go into one transaction.
+    required: true
+  key:
+    description: Contents of the encrypted key file made by "stele keygen". Pass a secret.
+    required: true
+  passphrase:
+    description: Passphrase of that key file. Pass a secret.
+    required: true
+  network:
+    description: testnet or mainnet.
+    default: testnet
+  exclude:
+    description: Patterns to leave out of folders, one per line.
+    default: ""
+  tag:
+    description: Public label stored on-chain, at most 32 UTF-8 bytes.
+    default: ""
+  account:
+    description: Sign as this account, which must be rekeyed to the key.
+    default: ""
+  version:
+    description: Version of stele-cli to use.
+    default: 0.4.0
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+      with:
+        node-version: 24
+    # Installed in its own step, which never sees the secrets.
+    - name: Install Stele
+      shell: bash
+      env:
+        VERSION: ${{ inputs.version }}
+      run: npm install --prefix "$RUNNER_TEMP/stele-cli" --ignore-scripts --no-audit --no-fund "stele-cli@$VERSION"
+    - name: Sign
+      shell: bash
+      env:
+        STELE_KEY: ${{ inputs.key }}
+        STELE_PASSPHRASE: ${{ inputs.passphrase }}
+        STELE_FILES: ${{ inputs.files }}
+        STELE_EXCLUDE: ${{ inputs.exclude }}
+        STELE_TAG: ${{ inputs.tag }}
+        STELE_NETWORK: ${{ inputs.network }}
+        STELE_ACCOUNT: ${{ inputs.account }}
+        ACTION_DIR: ${{ github.action_path }}
+      run: STELE_BIN="$RUNNER_TEMP/stele-cli/node_modules/stele-cli/dist/index.js" bash "$ACTION_DIR/action/sign.sh"
