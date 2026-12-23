@@ -88,6 +88,8 @@ async function hashListing(files: Map<string, string>): Promise<ManifestEntry[]>
 }
 
 export interface FolderManifest {
+  /** The list was already there, signed by someone else before. */
+  reused?: boolean;
   text: string;
   count: number;
   bytes: number;

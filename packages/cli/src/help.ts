@@ -11,7 +11,7 @@ export interface OptionDef {
 }
 
 export interface CommandDef {
-  name: 'sign' | 'verify' | 'pdf' | 'keygen' | 'revoke' | 'link' | 'unlink' | 'identity';
+  name: 'sign' | 'verify' | 'log' | 'report' | 'pdf' | 'keygen' | 'revoke' | 'link' | 'unlink' | 'identity';
   args: string;
   /** How many positional arguments the command takes. */
   files: 'one' | 'many' | 'none' | 'optional';
@@ -28,7 +28,7 @@ const NETWORK_SELECT: OptionDef = {
   name: 'network',
   type: 'string',
   env: 'STELE_NETWORK',
-  help: 'testnet (default) or mainnet. On Mainnet each transaction costs real ALGO and asks you to type "mainnet" first.',
+  help: 'mainnet (default) or testnet. On Mainnet each transaction costs real ALGO and asks you to type "mainnet" first; Testnet is free, for trying things out.',
 };
 
 const NETWORK_OPTIONS: OptionDef[] = [
@@ -81,8 +81,38 @@ const RECEIPT_OPTION: OptionDef = {
   flag: '--receipt <path>',
   name: 'receipt',
   type: 'string',
-  help: 'Receipt to check against: a .stele.json, or a Stele PDF certificate. Default: <file>.stele.json.',
+  help: 'Receipt to check against: a .stele.json, or a Stele PDF certificate. Default: all those next to the file.',
 };
+
+const MANIFEST_OPTION: OptionDef = { flag: '--manifest <path>', name: 'manifest', type: 'string', help: 'For a folder: its manifest. Default: <folder>.stele-manifest.json.' };
+
+const EVERY_OPTION: OptionDef = {
+  flag: '--every <time>',
+  name: 'every',
+  type: 'string',
+  help: 'For a log: warn if anchors are further apart than this (25h, 8d, 2w). Leave some margin.',
+};
+
+const EXPECT_OPTIONS: OptionDef[] = [
+  {
+    flag: '--signer <address>',
+    name: 'signer',
+    type: 'string',
+    multiple: true,
+    help: 'Fail unless this account signed it. Repeat for several: all must have signed. A log must be kept by one of them.',
+  },
+  { flag: '--log-id <id>', name: 'log-id', type: 'string', help: 'Fail unless it is this log. The id was shown when the log was started.' },
+];
+
+const SKIP_OPTIONS: OptionDef[] = [
+  {
+    flag: '--skip-revocation-check',
+    name: 'skip-revocation-check',
+    type: 'boolean',
+    help: 'Do not look for revocations (e.g. no indexer available). The output says so.',
+  },
+  { flag: '--skip-identity-check', name: 'skip-identity-check', type: 'boolean', help: 'Do not look up the signer’s declared identities.' },
+];
 
 export const COMMANDS: CommandDef[] = [
   {
@@ -97,6 +127,7 @@ export const COMMANDS: CommandDef[] = [
       'Wildcards like *.pdf are expanded by Stele itself, in any shell.',
       'For a folder, writes <folder>.stele-manifest.json next to it (a list of all its',
       'files and their fingerprints) and signs that list.',
+      'If another account signed the same thing before, yours is added next to it.',
       'Needs a key: create one with "stele keygen".',
     ],
     options: [
@@ -133,28 +164,73 @@ export const COMMANDS: CommandDef[] = [
       'verifies the Falcon-1024 signature locally and reports who signed and when.',
       'Also checks whether the signer has revoked it (exit code 4 if so), and shows',
       'the identities the signer declared, confirmed only when both sides agree.',
-      'For a folder, also lists every file changed, missing or added since it was signed.',
+      'Checks every signature next to the file. For a folder, also lists every file',
+      'changed, missing or added; for a log, checks every anchor.',
+      'VALID says who signed, not that it was the right person: name them with --signer.',
       'Follows the network named in the receipt. Needs no key and no passphrase.',
     ],
     options: [
       RECEIPT_OPTION,
-      { flag: '--manifest <path>', name: 'manifest', type: 'string', help: 'For a folder: its manifest. Default: <folder>.stele-manifest.json.' },
+      MANIFEST_OPTION,
+      ...EXPECT_OPTIONS,
+      EVERY_OPTION,
       { flag: '--json', name: 'json', type: 'boolean', help: 'Machine-readable output.' },
-      {
-        flag: '--skip-revocation-check',
-        name: 'skip-revocation-check',
-        type: 'boolean',
-        help: 'Do not look for revocations (e.g. no indexer available). The output says so.',
-      },
-      { flag: '--skip-identity-check', name: 'skip-identity-check', type: 'boolean', help: 'Do not look up the signer’s declared identities.' },
+      ...SKIP_OPTIONS,
       ...NETWORK_OPTIONS,
     ],
     examples: [
       'stele verify thesis.pdf',
       'stele verify thesis.pdf --receipt thesis.pdf.stele.pdf',
       'stele verify my-dataset',
+      'stele verify contract.pdf --signer ABCD…XYZ --signer EFGH…UVW',
       'stele verify thesis.pdf --algod https://node-a.example --algod https://node-b.example',
     ],
+  },
+  {
+    name: 'log',
+    args: '<file>',
+    files: 'one',
+    summary: 'Anchor a file that keeps growing, such as a log or a ledger',
+    description: [
+      'Signs everything the file holds so far, linked to the previous time. Run it',
+      'whenever the file has grown (every night, for example). Later, "stele verify"',
+      'shows whether anything already anchored was changed or removed, and when that',
+      'part was signed. Writes <file>.stele-log.json; each anchor costs one signature.',
+      'The file may only grow at its end, as text files do (CSV, TXT, JSON Lines).',
+      'Refuses to sign if what was anchored before has changed.',
+    ],
+    options: [
+      { flag: '--always', name: 'always', type: 'boolean', help: 'Anchor even if nothing was added, to record that nothing changed until now.' },
+      { flag: '--yes', name: 'yes', type: 'boolean', help: 'On Mainnet, skip typing "mainnet" to confirm (for scripts).' },
+      KEY_OPTION,
+      ACCOUNT_OPTION,
+      MAX_FEE_OPTION,
+      ...NETWORK_OPTIONS,
+    ],
+    examples: ['stele log sales.csv', 'stele log access.log --yes', 'stele verify sales.csv --every 25h'],
+  },
+  {
+    name: 'report',
+    args: '<file or folder>',
+    files: 'one',
+    summary: 'Check a file, folder or log and write the findings as a PDF',
+    description: [
+      'Runs the same checks as "stele verify" and writes <file>.stele-report.pdf for',
+      'people who do not use a terminal: what was checked, what changed, who signed',
+      'and when. It is written whatever the result, and has the same exit codes.',
+      'The report is a summary, not a proof: it says how to repeat the check.',
+    ],
+    options: [
+      { flag: '--out <path>', name: 'out', type: 'string', help: 'Where to write the report. Default: <file>.stele-report.pdf.' },
+      { flag: '--force', name: 'force', type: 'boolean', help: 'Replace an existing file there.' },
+      RECEIPT_OPTION,
+      MANIFEST_OPTION,
+      ...EXPECT_OPTIONS,
+      EVERY_OPTION,
+      ...SKIP_OPTIONS,
+      ...NETWORK_OPTIONS,
+    ],
+    examples: ['stele report my-dataset', 'stele report sales.csv --every 25h --out sales-2026.pdf'],
   },
   {
     name: 'pdf',
@@ -255,7 +331,7 @@ export const COMMANDS: CommandDef[] = [
       'or --account) and checks each one against its source. Read-only.',
     ],
     options: [KEY_OPTION, ACCOUNT_OPTION, ...NETWORK_OPTIONS],
-    examples: ['stele identity', 'stele identity ABCD…XYZ --network mainnet'],
+    examples: ['stele identity', 'stele identity ABCD…XYZ --network testnet'],
   },
 ];
 
@@ -310,7 +386,7 @@ export function mainHelp(s: Style, version: string): string {
   const width = Math.max('help [command]'.length, ...COMMANDS.map((c) => label(c).length)) + 2;
   return [
     `${s.bold('stele')} ${s.dim(version)} — post-quantum signing and timestamping of files on Algorand`,
-    s.dim('Works on Algorand Mainnet and Testnet (default: Testnet; choose with --network).'),
+    s.dim('Signs on Algorand Mainnet. To try it for free, add --network testnet.'),
     '',
     s.bold('Usage'),
     `  stele ${s.cyan('<command>')} [options]`,
@@ -342,7 +418,7 @@ export function commandHelp(s: Style, cmd: CommandDef): string {
     s.bold('Examples'),
     ...cmd.examples.map((e) => `  ${s.dim('$')} ${e}`),
   ];
-  if (cmd.name === 'sign') {
+  if (cmd.name === 'sign' || cmd.name === 'log') {
     lines.push(
       '',
       s.dim('The key file is encrypted; its passphrase is asked for without echo.'),

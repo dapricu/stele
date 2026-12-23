@@ -113,7 +113,7 @@ describe('PDF receipts cannot exhaust memory', () => {
 
 describe('revocation search fails closed', () => {
   it('stops with "cannot be completed" if the indexer keeps paging', async () => {
-    const page = { transactions: [{ id: 'X'.repeat(52), sender: 'S'.repeat(58), 'confirmed-round': 1 }], 'next-token': 'more' };
+    const page = { 'current-round': 5, transactions: [{ id: 'X'.repeat(52), sender: 'S'.repeat(58), 'confirmed-round': 1 }], 'next-token': 'more' };
     const stub = vi.fn(async () => new Response(JSON.stringify(page), { status: 200 }));
     const reader = new ChainReader({ network: 'testnet', algodUrls: ['http://algod'], indexerUrls: ['http://idx'], fetch: stub as typeof fetch });
     await expect(findRevocations(reader, 'S'.repeat(58))).rejects.toThrow(/cannot be completed/);

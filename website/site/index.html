@@ -1,0 +1,293 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Stele</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Stele signs files, folders and growing records with a post-quantum key and dates them on Algorand, so anyone can check who signed, when, and that nothing changed. Open source.">
+<link rel="canonical" href="https://stele.lumirogue.com/">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Stele: signed records that anyone can check">
+<meta property="og:description" content="Sign files, folders and growing records with a post-quantum key, dated on Algorand. Open source; your files never leave your computer.">
+<meta property="og:url" content="https://stele.lumirogue.com/">
+<meta property="og:image" content="https://stele.lumirogue.com/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0b4a50">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="preload" href="fonts/caslon-400.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/inter.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+<script src="app.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top">
+  <a class="brand" href="#main" aria-label="Stele, top of the page">
+    <svg viewBox="0 0 24 32" aria-hidden="true"><path d="M2 1h14l7 7v23H2z"/><path class="cut" d="m7 18 5 5 7-9"/></svg>
+    Stele
+  </a>
+  <nav aria-label="Page">
+    <a href="#uses">Use cases</a>
+    <a href="#how">How it works</a>
+    <a href="#examples">Examples</a>
+    <a href="#questions">Questions</a>
+    <a class="strong" href="#install">Install</a>
+  </nav>
+  <a class="gh" href="https://github.com/dapricu/stele">GitHub</a>
+</header>
+
+<main id="main">
+<section class="hero">
+  <div class="say">
+    <h1>Signed records that anyone can check</h1>
+    <p class="lead">Stele signs your files, folders and growing records, and dates each signature on the public Algorand blockchain. Afterwards anyone can confirm who signed, when, and that not one byte has changed.</p>
+    <p class="acts">
+      <a class="btn" href="#install">Install Stele</a>
+      <a class="btn quiet" href="#examples">See it catch a change</a>
+    </p>
+    <ul class="marks">
+      <li>Your files never leave your computer</li>
+      <li>Falcon-1024 signatures, built to withstand quantum computers</li>
+      <li>Free and open source, with nothing to subscribe to</li>
+    </ul>
+  </div>
+  <figure class="proof">
+    <svg viewBox="0 0 560 600" role="img" aria-labelledby="st sd">
+      <title id="st">A signed document, verified</title>
+      <desc id="sd">A real signature: 2 December 2026 at 22:37:32 UTC, round 67,520,087 of Algorand Mainnet, with the address of the signer and the fingerprint of the document.</desc>
+      <defs>
+        <linearGradient id="page" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#edf2f2"/></linearGradient>
+        <linearGradient id="fold" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#c3d2d3"/><stop offset="1" stop-color="#e7eeee"/></linearGradient>
+      </defs>
+      <path class="cast" d="M96 62h376v510H96z"/>
+      <path fill="#7fa6a9" d="M112 26h364v500H112z"/>
+      <path fill="#b4cccd" d="M96 38h364v504H96z"/>
+      <path fill="url(#page)" d="M78 50h312l54 54v454H78z"/>
+      <path fill="url(#fold)" d="M390 50v54h54z"/>
+      <g class="doc">
+        <text class="b" x="112" y="108" font-size="21">stele-paper-v5.pdf</text>
+        <path class="line" d="M112 130h260M112 238h298M112 338h298"/>
+        <text class="t" x="112" y="162" font-size="14">Signed</text>
+        <text class="b" x="112" y="195" font-size="29">2 December 2026</text>
+        <text class="t" x="112" y="220" font-size="15">22:37:32 UTC</text>
+        <text class="t" x="112" y="266" font-size="14">By the account</text>
+        <g class="hex" font-size="14.500"><text x="112" y="291">XMCUZFMJK5BQL5XMYSPY3UWQ5BEBL</text><text x="112" y="313">3MXEK3NXOTV5JDTXG5EGK6Q6RUZJ4</text></g>
+        <text class="t" x="112" y="366" font-size="14">Fingerprint of the document</text>
+        <g class="hex" font-size="13.500">
+          <text x="112" y="391">e3da8ceb09bed61dd1a37c623ba8e56c</text>
+          <text x="112" y="411">3dff35e6666ffb7db6351d8c314be89a</text>
+          <text x="112" y="431">fdc6706c5e86865c053908822901d277</text>
+          <text x="112" y="451">bc11bd901262945de635c86b2595ee87</text>
+        </g>
+        <path class="line" d="M112 474h210"/>
+        <text class="t" x="112" y="501" font-size="14">Algorand Mainnet, round 67,520,087</text>
+        <text class="t" x="112" y="525" font-size="14">Falcon-1024 signature</text>
+      </g>
+      <circle cx="437" cy="509" r="57" fill="#06292c" opacity=".28"/>
+      <circle cx="432" cy="500" r="57" fill="#f1c983"/>
+      <circle cx="432" cy="500" r="47" fill="none" stroke="#0b4a50" stroke-width="1.500" opacity=".45"/>
+      <path fill="none" stroke="#0b4a50" stroke-width="9" d="m408 501 17 17 32-36"/>
+    </svg>
+    <figcaption>A real Stele signature. <a href="https://lora.algokit.io/mainnet/transaction/G4ITK5VJ37GJIEZDEXK5JVW3KG45LR2RT4YZ3RKRECJ2P4EHQ64A">Open its transaction</a></figcaption>
+  </figure>
+</section>
+
+<section class="band facts" aria-label="At a glance">
+  <dl>
+    <div><dt>Who</dt><dd>The account that signed, linked to a domain or an ORCID iD when its owner declares one.</dd></div>
+    <div><dt>When</dt><dd>The time of a public Algorand block. Neither you nor Stele can move it back.</dd></div>
+    <div><dt>What</dt><dd>The exact content, byte for byte. A single changed character shows.</dd></div>
+    <div class="fig"><dt>0.003 ALGO</dt><dd>The network fee per signature, for one file or a thousand signed together.</dd></div>
+  </dl>
+</section>
+
+<section class="band" id="uses">
+  <div class="intro">
+    <h2>Where it is useful</h2>
+    <p>Anywhere a document, a record or a set of files may be questioned later. Stele does not care what is inside: contracts, spreadsheets, photographs, source code or backups.</p>
+  </div>
+  <div class="cases" id="cases">
+    <article>
+      <h3>Accounting and sales records</h3>
+      <p>Anchor a ledger every night. An entry that is edited or deleted months later is found, along with the date that part was signed.</p>
+      <code>stele log sales.csv</code>
+    </article>
+    <article>
+      <h3>Contracts and agreements</h3>
+      <p>Each party signs the same file with their own key. One check shows every signature, and that all of them cover the same text.</p>
+      <code>stele sign lease.pdf</code>
+    </article>
+    <article>
+      <h3>Audits and handovers</h3>
+      <p>Sign a whole folder as delivered. Later, list exactly which files were changed, removed or added since.</p>
+      <code>stele sign handover</code>
+    </article>
+    <article>
+      <h3>Software releases</h3>
+      <p>Sign every build from your GitHub workflow, so customers can check that a download is the one you published.</p>
+      <code>uses: dapricu/stele@v0.5.0</code>
+    </article>
+    <article>
+      <h3>Evidence and incidents</h3>
+      <p>Photographs, inspection notes or exported messages, signed on the day, before anyone disputes them.</p>
+      <code>stele sign "photos/*.jpg"</code>
+    </article>
+    <article>
+      <h3>Creative and research work</h3>
+      <p>Show that a manuscript, a design or a dataset existed in this form by a given date, without publishing it.</p>
+      <code>stele sign manuscript.docx --pdf</code>
+    </article>
+  </div>
+</section>
+
+<section class="band deep" id="how">
+  <div class="intro">
+    <h2>How it works</h2>
+    <p>Only a fingerprint is published, and it is scrambled with a random value that stays with you. Nobody can recover the file from it, or even test a guess.</p>
+  </div>
+  <ol class="steps">
+    <li>
+      <svg viewBox="22 0 120 90" aria-hidden="true"><path class="p" d="M22 8h40l16 16v58H22z"/><path class="s" d="M62 8v16h16"/><path class="l" d="M32 36h34M32 48h34M32 60h22"/><path class="a" d="M88 46h22m-8-7 8 7-8 7"/></svg>
+      <h3>Fingerprint</h3>
+      <p>Your computer reads the file and works out its SHA-512 fingerprint. The file stays where it is.</p>
+    </li>
+    <li>
+      <svg viewBox="12 0 120 90" aria-hidden="true"><circle class="p" cx="34" cy="45" r="22"/><circle class="h" cx="28" cy="45" r="7"/><path class="p" d="M54 39h50v12h-8v10H86V51h-8v7h-9v-7H54z"/></svg>
+      <h3>Sign</h3>
+      <p>Your own key signs it with Falcon-1024, a post-quantum algorithm. The key is kept encrypted on your computer.</p>
+    </li>
+    <li>
+      <svg viewBox="8 0 120 90" aria-hidden="true"><path class="s" d="M38 45h12M70 45h12"/><path class="p" d="M8 30h30v30H8zM82 30h30v30H82z"/><path class="a f" d="M44 24h32v42H44z"/><path class="k" d="M52 38h16M52 46h16M52 54h9"/></svg>
+      <h3>Date</h3>
+      <p>The signature goes into a block of Algorand, a public ledger. The block’s time becomes the date of the signature.</p>
+    </li>
+    <li>
+      <svg viewBox="14 0 120 90" aria-hidden="true"><path class="p" d="M14 14h52v62H14z"/><path class="l" d="M24 28h32M24 40h32M24 52h18"/><circle class="a f" cx="80" cy="56" r="23"/><path class="k" d="m69 56 8 8 14-16"/></svg>
+      <h3>Verify</h3>
+      <p>Anyone with the file and its small receipt can repeat the check. They need no account, no key and no permission from you.</p>
+    </li>
+  </ol>
+</section>
+
+<section class="band" id="examples">
+  <div class="intro">
+    <h2>Try to change the past</h2>
+    <p>This ledger was anchored on five nights in a row. Edit any figure and watch what happens. The fingerprints are worked out in your browser, with the method Stele uses.</p>
+  </div>
+  <div class="demo">
+    <div class="sheet">
+      <table>
+        <caption>sales.csv</caption>
+        <thead><tr><th scope="col">Day</th><th scope="col">Sales</th><th scope="col">Signed on Algorand</th><th scope="col">From this file</th></tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+      <p class="tools">
+        <button type="button" id="cover" disabled>Rewrite the log file to hide it</button>
+        <button type="button" id="reset" class="plain" disabled>Restore</button>
+      </p>
+    </div>
+    <div class="verdict" id="verdict" aria-live="polite">
+      <p class="cmd">stele verify sales.csv</p>
+      <p class="state" id="state">VALID</p>
+      <p id="why">All 5 anchors are as they were signed.</p>
+    </div>
+  </div>
+
+  <div class="cols">
+    <article>
+      <h3>A lease signed by both parties</h3>
+      <p>The agency signs, then the tenant. Each uses their own key, on their own computer.</p>
+      <pre tabindex="0"><b>$ stele verify lease.pdf</b>
+<i>VALID</i>  lease.pdf
+
+  signatures   2, by 2 accounts
+
+  Signature 1  <i>VALID</i>
+  signer       KQ3M…7F2A
+  identity     domain harbour.example (DNS) · confirmed
+  time         2027-01-11 09:14:02 UTC
+
+  Signature 2  <i>VALID</i>
+  signer       TZ6R…Q4WE
+  time         2027-01-11 17:40:36 UTC</pre>
+    </article>
+    <article>
+      <h3>A project folder, six months later</h3>
+      <p>The contractor signed the folder at handover. The client checks the copy they were sent.</p>
+      <pre tabindex="0"><b>$ stele verify handover</b>
+<u>CHANGED</u>  handover
+  The signature is genuine, but the folder is
+  not as it was when it was signed.
+
+  contents     1,284 of 1,286 signed files
+               unchanged, 1 changed, 1 missing
+  changed      plans/level-2.dwg
+  missing      permits/fire-safety.pdf
+  signer       B8YD…M2KA
+  time         2026-07-03 15:22:10 UTC</pre>
+    </article>
+  </div>
+  <p class="note">Sample names and shortened output. For people who do not use a terminal, <code>stele report</code> writes the same findings as a PDF.</p>
+</section>
+
+<section class="band tint" id="limits">
+  <div class="intro">
+    <h2>What a signature does and does not show</h2>
+  </div>
+  <div class="two">
+    <div>
+      <h3>It shows</h3>
+      <ul>
+        <li>This exact content existed no later than the date given.</li>
+        <li>This account signed it.</li>
+        <li>Nothing has changed since: no byte, no file in a folder, no anchored line of a log.</li>
+      </ul>
+    </div>
+    <div>
+      <h3>It does not show</h3>
+      <ul>
+        <li>That the content is true, or that the sums are right.</li>
+        <li>That nothing was left out or altered before it was signed.</li>
+        <li>Who is behind an account, unless a domain or an ORCID iD is shown as confirmed.</li>
+        <li>That the right person signed. Name the accounts you expect with <code>--signer</code>, and Stele checks it for you.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="questions">
+  <div class="intro">
+    <h2>Questions companies ask</h2>
+  </div>
+  <dl class="faq">
+    <div><dt>What becomes public?</dt><dd>The address that signed, the time, how many files were signed together and a scrambled fingerprint. For a log, also its id and the number of each anchor. File names and contents are not published.</dd></div>
+    <div><dt>Is it legally binding?</dt><dd>It is technical evidence, not a qualified electronic signature or timestamp under the EU’s eIDAS regulation. If you need that legal status, use a qualified provider, or both together.</dd></div>
+    <div><dt>What if Stele disappears?</dt><dd>Your proofs keep working for as long as Algorand’s history can be read. The protocol is published in full, so anyone can write another program that checks them.</dd></div>
+    <div><dt>What if a key is stolen or lost?</dt><dd>Publish a revocation: signatures made after the point you choose show as revoked, and earlier ones stay valid. A lost key cannot be recovered, but what it signed can still be verified.</dd></div>
+    <div><dt>Why post-quantum?</dt><dd>A record may need to hold for decades. Most signatures in use today could be forged with a large enough quantum computer; Falcon is designed to resist one.</dd></div>
+    <div><dt>What must we keep?</dt><dd>The original file and the small files Stele writes next to it. Without the receipt a signature cannot be verified, so back them up together.</dd></div>
+  </dl>
+</section>
+
+<section class="band deep" id="install">
+  <div class="intro">
+    <h2>Install it</h2>
+    <p>Stele is a command-line tool for Windows, macOS and Linux. It needs <a href="https://nodejs.org">Node.js</a> 22 or newer.</p>
+  </div>
+  <ol class="setup">
+    <li><h3>Install</h3><div class="copy"><code>npm install --global stele-cli</code></div></li>
+    <li><h3>Create your key</h3><div class="copy"><code>stele keygen</code></div><p>Then send a little ALGO to the address it shows. One ALGO covers about 300 signatures.</p></li>
+    <li><h3>Sign and verify</h3><div class="copy"><code>stele sign report.pdf</code></div><div class="copy"><code>stele verify report.pdf</code></div></li>
+  </ol>
+  <p class="more"><a class="btn light" href="https://github.com/dapricu/stele#install">Read the full guide</a> <span>To try it for free first, add <code>--network testnet</code>.</span></p>
+</section>
+</main>
+
+<footer class="foot">
+  <p><strong>Stele</strong> is developed by shark.lumirogue.algo and released under the Apache License 2.0.</p>
+  <p class="links"><a href="https://github.com/dapricu/stele">Source code</a> <a href="https://github.com/dapricu/stele#protocol">Protocol</a> <a href="https://www.npmjs.com/package/stele-cli">npm</a> <a href="https://spqr.lumirogue.com">SPQR</a> <a href="https://lumirogue.com">Lumi Rogue</a></p>
+</footer>
+</body>
+</html>

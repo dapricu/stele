@@ -1,0 +1,22 @@
+# Stele's site on the lumirogue.com server (/srv/stele), as its own compose project. The server's Caddy does HTTPS
+# and reaches it on `stele-edge`, a network only the two share.
+name: stele
+
+services:
+  stele-web:
+    build: ./website
+    image: stele-web:local
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    tmpfs: [/data, /config]
+    mem_limit: 64m
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+    networks: [stele-edge]
+
+networks:
+  stele-edge:
+    external: true

@@ -23,7 +23,7 @@ function capture(): Io & { stdout: string[]; stderr: string[] } {
 const quiet = { log: () => {}, style: makeStyle(false) };
 
 describe('Mainnet', () => {
-  it('sign, revoke, link and unlink work on Mainnet with a Mainnet key (no key yet: points to keygen --network mainnet)', async () => {
+  it('sign, revoke, link and unlink work on Mainnet with a Mainnet key (no key yet: points to keygen)', async () => {
     const file = join(dir, 'doc.txt');
     writeFileSync(file, 'x');
     const key = join(dir, 'no-mainnet-key.json');
@@ -35,7 +35,7 @@ describe('Mainnet', () => {
     ]) {
       const io = capture();
       expect(await run(argv, io)).toBe(3);
-      expect(io.stderr.join()).toMatch(/stele keygen --network mainnet/);
+      expect(io.stderr.join()).toMatch(/stele keygen\./);
     }
   });
 
@@ -47,17 +47,17 @@ describe('Mainnet', () => {
     expect(io.stdout.join('\n')).toMatch(/Algorand Mainnet/);
     expect(inspectKeyFile(key).network).toBe('mainnet');
     // a Mainnet key offered for a Testnet operation is refused before any network access
-    const cfg = resolveConfig({ key }, {});
+    const cfg = resolveConfig({ key, network: 'testnet' }, {});
     await expect(openSigningContext(cfg, quiet)).rejects.toThrow(/is a mainnet key, but this command is for testnet/);
     // and a Testnet key is refused for a Mainnet operation, before any network access
     const testKey = join(dir, 'test.json');
-    expect(await run(['keygen', '--key', testKey], capture())).toBe(0);
+    expect(await run(['keygen', '--network', 'testnet', '--key', testKey], capture())).toBe(0);
     await expect(openSigningContext(resolveConfig({ key: testKey, network: 'mainnet' }, {}), quiet)).rejects.toThrow(/is a testnet key, but this command is for mainnet/);
   });
 
   it('default key files are per network', () => {
-    expect(resolveConfig({}, {}).keyFile).toBe('.stele/testnet-key.json');
-    expect(resolveConfig({ network: 'mainnet' }, {}).keyFile).toBe('.stele/mainnet-key.json');
+    expect(resolveConfig({}, {}).keyFile).toBe('.stele/mainnet-key.json');
+    expect(resolveConfig({ network: 'testnet' }, {}).keyFile).toBe('.stele/testnet-key.json');
   });
 });
 

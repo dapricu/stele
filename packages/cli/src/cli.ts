@@ -2,10 +2,14 @@ import { readFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
 import { pdfCommand } from './certificate.js';
 import { CliError } from './chain.js';
+import { parseExpected } from './check.js';
 import { resolveConfig } from './config.js';
 import { COMMANDS, commandHelp, findCommand, GLOBAL_OPTIONS, mainHelp, parseConfig } from './help.js';
 import { identityCommand, linkCommand, unlinkCommand } from './identity.js';
 import { keygenCommand } from './keygen.js';
+import { logCommand } from './log.js';
+import { parseEvery } from './logfile.js';
+import { reportCommand } from './report.js';
 import { revokeCommand } from './revoke.js';
 import { signCommand } from './sign.js';
 import { clean, type Style } from './ui.js';
@@ -93,7 +97,7 @@ async function dispatch(argv: string[], io: Io): Promise<number> {
     throw new CliError(
       cmd.noun
         ? `stele ${cmd.name} takes one argument, ${noun} (got ${positionals.length}).`
-        : `stele ${cmd.name} checks one ${cmd.name === 'verify' ? 'file or folder' : 'file'} at a time (got ${positionals.length}). Each has its own receipt; run it once for each.`,
+        : `stele ${cmd.name} checks one ${cmd.name === 'verify' || cmd.name === 'report' ? 'file or folder' : 'file'} at a time (got ${positionals.length}). Each has its own receipt; run it once for each.`,
     );
   }
   const file = positionals[0]!;
@@ -119,9 +123,26 @@ async function dispatch(argv: string[], io: Io): Promise<number> {
         ...common,
         receipt: v.receipt as string | undefined,
         manifest: v.manifest as string | undefined,
+        every: v.every === undefined ? undefined : parseEvery(v.every as string),
+        expected: parseExpected(v.signer as string[] | undefined, v['log-id'] as string | undefined),
         json: Boolean(v.json),
         skipRevocationCheck: Boolean(v['skip-revocation-check']),
         skipIdentityCheck: Boolean(v['skip-identity-check']),
+      });
+    case 'log':
+      return logCommand(file, cfg, { ...common, always: Boolean(v.always), yes: Boolean(v.yes) });
+    case 'report':
+      return reportCommand(file, cfg, {
+        ...common,
+        receipt: v.receipt as string | undefined,
+        manifest: v.manifest as string | undefined,
+        every: v.every === undefined ? undefined : parseEvery(v.every as string),
+        expected: parseExpected(v.signer as string[] | undefined, v['log-id'] as string | undefined),
+        skipRevocationCheck: Boolean(v['skip-revocation-check']),
+        skipIdentityCheck: Boolean(v['skip-identity-check']),
+        out: v.out as string | undefined,
+        force: Boolean(v.force),
+        version: VERSION,
       });
     case 'keygen':
       return keygenCommand(cfg, common);

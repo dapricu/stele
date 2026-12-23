@@ -32,6 +32,7 @@ export async function keygenCommand(cfg: Config, opts: { log: (line: string) => 
   );
   log('  • rekey an existing account to this address with your wallet, and sign with --account <that account>.');
   log(s.dim('  Each signature costs about 0.003 ALGO; an account keeps a 0.1 ALGO minimum balance.'));
+  if (cfg.network === 'testnet') log(s.dim('  This key is for Testnet: add --network testnet to each command that signs.'));
   log(s.dim('  Then declare who you are with: stele link orcid:<your ORCID iD>  (see stele help link).'));
   return 0;
 }

@@ -10,6 +10,7 @@
 | `revocations` | Note bytes for `{v: 1, revoke_after: R}` |
 | `identities` | Note bytes for `{link: id, v: 1}` and `{unlink: id, v: 1}` (ORCID, DNS and web identities) |
 | `manifest` | v0.4: the exact text of the folder manifest for `files/`, and its SHA-512 |
+| `log` | v0.5: hash, root and note of three anchors of a growing file |
 
 Notes are `"stele1:"` followed by **canonical msgpack**: keys sorted bytewise
 (`alg, n, root, tag, v`), smallest integer/string forms, `root` as `bin 8`.
@@ -26,3 +27,10 @@ node test-vectors/generate.mjs
 
 `files/` is marked `binary` in `.gitattributes` so line-ending conversion can
 never change the hashes.
+
+`verify.mjs` is a second, independent verifier written from the README's protocol
+section. `packages/cli/test/independent.test.ts` compares it with Stele's own:
+
+```sh
+node test-vectors/verify.mjs <file> [receipt or log file]
+```

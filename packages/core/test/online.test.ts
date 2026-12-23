@@ -72,7 +72,7 @@ class FakeChain {
         const hits = this.txs.filter(
           (t) => t.sender === acct[1] && t.note.length >= prefix.length && prefix.every((b, i) => t.note[i] === b),
         );
-        return Response.json({ transactions: hits.map((t) => ({ id: t.id, sender: t.sender, 'confirmed-round': t.round })) });
+        return Response.json({ 'current-round': 1_000_000, transactions: hits.map((t) => ({ id: t.id, sender: t.sender, 'confirmed-round': t.round })) });
       }
       return new Response('', { status: 404 });
     }) as typeof fetch;

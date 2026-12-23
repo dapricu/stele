@@ -4,11 +4,11 @@ import { explorerTransactionUrl, identityLabel, toHex } from '@stele/core';
 import { CliError, NETWORK_LABEL } from './chain.js';
 import type { Config } from './config.js';
 import { buildCertificate, receiptFromPdf } from './pdf.js';
-import { pathKey } from './files.js';
+import { isSteleProof, pathKey } from './files.js';
+import { certificatePathFor } from './receipts.js';
 import { clean, row, type Style } from './ui.js';
-import { exitCode, printVerification, runVerification } from './verify.js';
-
-export const PDF_SUFFIX = '.stele.pdf';
+import { exitCode, runVerification } from './check.js';
+import { printVerification } from './verify.js';
 
 export interface PdfOptions {
   receipt?: string;
@@ -28,7 +28,7 @@ export async function pdfCommand(filePath: string, cfg: Config, opts: PdfOptions
     opts.log(opts.style.dim(`No certificate written: the ${v.result.valid ? 'signature was revoked' : 'file did not verify'}.`));
     return exitCode(v);
   }
-  const out = opts.out ?? filePath + PDF_SUFFIX;
+  const out = opts.out ?? certificatePathFor(filePath, v.receiptPath);
   await checkOutputPath(out, [filePath, v.receiptPath], Boolean(opts.force));
   const r = v.result;
   // The headline is the file actually checked; the receipt's stored name is
@@ -75,6 +75,7 @@ export async function checkOutputPath(out: string, protectedPaths: string[], for
   for (const p of protectedPaths) {
     if (key(out) === key(p)) throw new CliError(`refusing to write the certificate over ${p}`);
   }
+  if (existsSync(out) && isSteleProof(basename(out))) throw new CliError(`refusing to write over ${out}: it is part of a proof`);
   if (!existsSync(out) || force) return;
   if (!statSync(out).isFile()) throw new CliError(`${out} exists and is not a file`);
   let isCertificate = false;

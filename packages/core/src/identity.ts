@@ -1,3 +1,4 @@
+import { readLimited } from './http.js';
 import type { IdentityRef } from './identity-id.js';
 
 /**
@@ -44,9 +45,8 @@ async function getJson(url: string, env: IdentityCheckEnv, redirect: RequestRedi
   const res = await f(url, { headers: { accept: 'application/json' }, redirect, signal: AbortSignal.timeout(20_000) });
   if (res.status === 404) return { status: 404 };
   if (!res.ok) throw new Error(`${new URL(url).host} answered HTTP ${res.status}`);
-  const text = await res.text();
-  if (text.length > MAX_JSON_BYTES) throw new Error(`${new URL(url).host} sent too much data`);
-  return { status: 200, body: JSON.parse(text) };
+  // The server belongs to the signer: it could answer without end.
+  return { status: 200, body: JSON.parse(new TextDecoder().decode(await readLimited(res, MAX_JSON_BYTES))) };
 }
 
 const ms = (v: unknown): Date | undefined => (typeof v === 'number' && Number.isFinite(v) ? new Date(v) : undefined);
@@ -126,6 +126,5 @@ export function identityInstructions(ref: IdentityRef, address: string, accountU
   return [
     `Publish this file at https://${ref.value}/.well-known/stele.json (served directly, no redirect):`,
     `  {"stele": 1, "addresses": ["${address}"]}`,
-    `For the browser verifier, serve it with the header: Access-Control-Allow-Origin: *`,
   ];
 }

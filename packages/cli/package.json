@@ -1,6 +1,6 @@
 {
   "name": "stele-cli",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "description": "Post-quantum (Falcon-1024) signing and timestamping of files and folders on Algorand. Installs the `stele` command.",
   "keywords": [
     "algorand",
@@ -12,7 +12,7 @@
     "provenance",
     "cli"
   ],
-  "homepage": "https://github.com/dapricu/stele#readme",
+  "homepage": "https://stele.lumirogue.com",
   "bugs": "https://github.com/dapricu/stele/issues",
   "repository": {
     "type": "git",

@@ -1,84 +1,16 @@
-import { encode, decode } from '@msgpack/msgpack';
-import algosdk from 'algosdk';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
-import { createServer, type Server } from 'node:http';
-import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { NETWORKS, parseManifest } from '@stele/core';
-import { run, type Io } from '../src/cli.js';
+import { parseManifest } from '@stele/core';
+import { FakeNode } from './fake-node.js';
 import { createKeyFile } from '../src/keystore.js';
 import { manifestPathFor } from '../src/folder.js';
-import { makeStyle } from '../src/ui.js';
 
-/**
- * End to end, against a local HTTP server that plays algod and indexer: it
- * accepts the signed transaction and serves it back in a raw block.
- */
 const PASS = 'folder test passphrase';
-const GH = NETWORKS.testnet.genesisHash;
-let server: Server;
-let url: string;
-let rejectNext = false;
-const sent: { round: number; txid: string; block: Uint8Array }[] = [];
-
-beforeAll(async () => {
-  server = createServer((req, res) => {
-    const chunks: Buffer[] = [];
-    req.on('data', (c) => chunks.push(c));
-    req.on('end', () => {
-      const path = req.url!.split('?')[0]!;
-      const json = (o: object, code = 200) => res.writeHead(code, { 'content-type': 'application/json' }).end(JSON.stringify(o));
-      const msgpack = (b: Uint8Array) => res.writeHead(200, { 'content-type': 'application/msgpack' }).end(b);
-      const last = 1000 + sent.length;
-      if (path === '/v2/transactions/params') {
-        return json({ 'consensus-version': 'x', fee: 0, 'genesis-hash': GH, 'genesis-id': 'testnet-v1.0', 'last-round': last, 'min-fee': 1000 });
-      }
-      if (path === '/v2/transactions/simulate') {
-        return msgpack(encode({ 'last-round': last, version: 2, 'txn-groups': [{ 'group-usage': 3_000_000, 'txn-results': [] }] }));
-      }
-      if (path === '/v2/transactions' && req.method === 'POST') {
-        if (rejectNext) {
-          rejectNext = false;
-          return json({ message: 'rejected by the test' }, 400);
-        }
-        const blob = new Uint8Array(Buffer.concat(chunks));
-        const txid = algosdk.decodeSignedTransaction(blob).txn.txID();
-        const round = last + 1;
-        const stib = decode(blob, { useBigInt64: true }) as Record<string, any>;
-        delete stib.txn.gen;
-        delete stib.txn.gh;
-        stib.hgi = true;
-        const block = encode(
-          { block: { gen: 'testnet-v1.0', gh: algosdk.base64ToBytes(GH), rnd: BigInt(round), ts: 1_797_000_000n, txns: [stib] } },
-          { sortKeys: true, useBigInt64: true },
-        );
-        sent.push({ round, txid, block });
-        return json({ txId: txid });
-      }
-      const pending = /^\/v2\/transactions\/pending\/(\w+)$/.exec(path);
-      if (pending) {
-        const t = sent.find((x) => x.txid === pending[1])!;
-        const signed = (decode(t.block) as any).block.txns[0];
-        return msgpack(encode({ 'confirmed-round': t.round, 'pool-error': '', txn: { txn: signed.txn } }));
-      }
-      const block = /^\/v2\/blocks\/(\d+)$/.exec(path);
-      const found = block && sent.find((x) => x.round === Number(block[1]));
-      if (found) return msgpack(found.block);
-      if (path === '/v2/status') return json({ 'last-round': last, 'catchup-time': 0, 'last-version': '', 'next-version': '', 'next-version-round': 0, 'next-version-supported': true, 'stopped-at-unsupported-round': false, 'time-since-last-round': 0 });
-      if (/^\/v2\/accounts\/\w+\/transactions$/.test(path)) return json({ transactions: [] });
-      const acct = /^\/v2\/accounts\/(\w+)$/.exec(path);
-      if (acct) {
-        return json({ address: acct[1], amount: 5_000_000, 'min-balance': 100_000, 'amount-without-pending-rewards': 5_000_000, 'pending-rewards': 0, rewards: 0, round: last, status: 'Offline', 'total-apps-opted-in': 0, 'total-assets-opted-in': 0, 'total-created-apps': 0, 'total-created-assets': 0 });
-      }
-      return json({ message: `not in the fake: ${path}` }, 404);
-    });
-  });
-  await new Promise<void>((ok) => server.listen(0, '127.0.0.1', ok));
-  url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-});
-afterAll(() => server.close());
+const node = new FakeNode();
+beforeAll(() => node.start());
+afterAll(() => node.stop());
 
 let dir: string;
 let data: string;
@@ -104,14 +36,7 @@ const key = join(keyDir, 'key.json');
 createKeyFile(key, PASS);
 afterAll(() => rmSync(keyDir, { recursive: true, force: true }));
 
-async function stele(...argv: string[]) {
-  const stdout: string[] = [];
-  const stderr: string[] = [];
-  const io: Io = { out: (l) => stdout.push(l), err: (l) => stderr.push(l), style: makeStyle(false), errStyle: makeStyle(false), env: {} };
-  const online = ['--algod', url, '--indexer', url, ...(argv[0] === 'sign' ? ['--key', key] : [])];
-  const code = await run([...argv, ...online], io);
-  return { code, out: stdout.join('\n'), err: stderr.join('\n') };
-}
+const stele = (...argv: string[]) => node.stele(key, ...argv);
 
 describe('signing and verifying a folder', () => {
   it('signs one manifest and verifies it; the folder itself is not touched', async () => {
@@ -170,12 +95,24 @@ describe('signing and verifying a folder', () => {
     expect(j).toMatchObject({ valid: false, signatureValid: false });
   });
 
+  it('a manifest swapped while it is being checked is noticed', async () => {
+    expect((await stele('sign', data)).code).toBe(0);
+    const path = manifestPathFor(data);
+    const text = readFileSync(path, 'utf8');
+    writeFileSync(join(data, 'planted.exe'), 'x');
+    node.onSearch = () => writeFileSync(path, text.replace('"exclude": [', '"exclude": ["*.exe",'));
+    const r = await stele('verify', data);
+    node.onSearch = undefined;
+    expect(r.code).toBe(2);
+    expect(r.err).toMatch(/changed while it was being checked/);
+  });
+
   it('works for a moved folder with --manifest, and together with ordinary files', async () => {
     const note = join(dir, 'note.txt');
     writeFileSync(note, 'n');
-    const before = sent.length;
+    const before = node.txs.length;
     expect((await stele('sign', data, note)).code).toBe(0);
-    expect(sent.length).toBe(before + 1); // one transaction for both
+    expect(node.txs.length).toBe(before + 1); // one transaction for both
     expect((await stele('verify', note)).code).toBe(0);
     const copy = join(dir, 'elsewhere', 'copy');
     mkdirSync(copy, { recursive: true });
@@ -196,7 +133,7 @@ describe('signing and verifying a folder', () => {
   });
 
   it('leaves nothing behind when the node rejects the transaction', async () => {
-    rejectNext = true;
+    node.next = 'reject';
     const r = await stele('sign', data);
     expect(r.code).toBe(2);
     expect(r.err).toMatch(/rejected by the test/);
@@ -230,6 +167,15 @@ describe('what a folder signature refuses', () => {
     const r = await stele('verify', data, '--json');
     expect(r.code).toBe(1);
     expect(JSON.parse(r.out).files.changed).toEqual(['readme.md']);
+  });
+
+  // macOS treats these two names as the same file, so there it cannot happen.
+  it.skipIf(process.platform === 'darwin')('two names that are only told apart by how an accent is encoded', async () => {
+    writeFileSync(join(data, 'caf\u00e9'), 'one');
+    writeFileSync(join(data, 'cafe\u0301'), 'two');
+    const r = await stele('sign', data);
+    expect(r.code).toBe(2);
+    expect(r.err).toMatch(/same name once Unicode is normalised/);
   });
 
   it('empty folders, files inside a signed folder, and misplaced options', async () => {

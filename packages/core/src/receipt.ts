@@ -80,7 +80,7 @@ export function parseReceipt(input: string | unknown): Receipt {
   if (!isObj(o)) throw new ReceiptError('receipt must be a JSON object');
   if (o.protocol !== 'stele') throw new ReceiptError('not a Stele receipt (protocol != "stele")');
   if (o.v !== PROTOCOL_VERSION) throw new ReceiptError(`unsupported receipt version v=${JSON.stringify(o.v) ?? typeof o.v}`);
-  if (typeof o.network !== 'string' || !(o.network in NETWORKS)) {
+  if (typeof o.network !== 'string' || !Object.hasOwn(NETWORKS, o.network)) {
     throw new ReceiptError(`unknown network ${JSON.stringify(o.network)}`);
   }
   if (typeof o.txid !== 'string' || !TXID_RE.test(o.txid)) throw new ReceiptError('txid is malformed');

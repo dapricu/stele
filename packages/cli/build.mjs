@@ -22,6 +22,11 @@ for (const [name, version] of Object.entries(core.dependencies)) {
 }
 if (core.version !== pkg.version) throw new Error(`stele-cli is ${pkg.version} but @stele/core is ${core.version}`);
 
+const lock = read('./npm-shrinkwrap.json');
+if (lock.version !== pkg.version || JSON.stringify(lock.packages[''].dependencies) !== JSON.stringify(pkg.dependencies)) {
+  throw new Error('npm-shrinkwrap.json is out of date: run node packages/cli/lock.mjs');
+}
+
 rmSync(new URL('./dist', import.meta.url), { recursive: true, force: true });
 await build({
   absWorkingDir: here,

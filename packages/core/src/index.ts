@@ -11,3 +11,5 @@ export * from './identity-id.js';
 export * from './identity.js';
 export * from './online.js';
 export * from './manifest.js';
+export * from './log.js';
+export * from './http.js';

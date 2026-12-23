@@ -3,7 +3,7 @@ import { bytesEqual, toHex, utf8 } from './bytes.js';
 import { fingerprint, leafHash } from './hash.js';
 import { rootFromPath, verifyPath } from './merkle.js';
 import { decodeNote, NoteError } from './note.js';
-import { NETWORKS, type Receipt } from './receipt.js';
+import { NETWORKS, type NetworkName, type Receipt } from './receipt.js';
 
 /** Scheme id algod uses for Falcon-1024 PQ signatures ("f1"). */
 export const FALCON_1024_SCHEME_ID = 'f1';
@@ -105,21 +105,11 @@ export function verifyAttestation(
   }
   const leaf = leafHash(receipt.salt, h);
 
-  // 3 (checked here). Transaction identity and network.
+  // 3 (checked here). Transaction identity.
   if (tx.id !== receipt.txid) return fail(`fetched transaction ${tx.id} is not the receipt's ${receipt.txid}`);
-  const net = NETWORKS[receipt.network];
-  if (tx.genesisHash !== net.genesisHash || (tx.genesisId !== undefined && tx.genesisId !== net.genesisId)) {
-    return fail(`transaction is on ${tx.genesisId ?? `genesis ${tx.genesisHash}`}, but the receipt says ${receipt.network}`);
-  }
-
-  // 4a. Shape: a 0-ALGO self-payment.
-  if (tx.type !== 'pay') return fail(`transaction type is "${tx.type}", expected a payment`);
-  if (tx.receiver !== tx.sender) return fail('transaction is not a self-payment (sender != receiver)');
-  if (tx.amount !== 0n) return fail('attestation payment amount is not 0');
-  if (tx.closeRemainderTo) return fail('attestation payment closes the account (close-remainder-to set)');
-  if (tx.sender !== receipt.signer) {
-    return fail(`on-chain signer ${tx.sender} differs from the receipt's signer ${receipt.signer}`);
-  }
+  // 4a. Network and shape: a 0-ALGO self-payment by the receipt's signer.
+  const shape = checkSelfPayment(tx, receipt.network, receipt.signer);
+  if (shape) return fail(shape);
 
   // 4b. Note.
   let note;
@@ -129,7 +119,7 @@ export function verifyAttestation(
     if (e instanceof NoteError) return fail(`note: ${e.message}`);
     throw e;
   }
-  if (note.kind !== 'attestation') return fail(`transaction is a Stele ${note.kind === 'revocation' ? 'revocation' : 'identity declaration'}, not an attestation`);
+  if (note.kind !== 'attestation') return fail(`transaction is a Stele ${NOTE_NAMES[note.kind]}, not an attestation`);
   if (note.alg !== receipt.alg) return fail(`note alg "${note.alg}" differs from the receipt's "${receipt.alg}"`);
 
   // 2 + 4c. Merkle path to the on-chain root.
@@ -142,28 +132,8 @@ export function verifyAttestation(
   }
 
   // 4d. Authorised by Falcon-1024, not Ed25519.
-  const sig = tx.signature;
-  if (sig.kind !== 'pq') {
-    return fail(`transaction was authorised by ${sig.kind}, not a Falcon-1024 signature`);
-  }
-  if (sig.scheme !== FALCON_1024_SCHEME_ID) {
-    return fail(`transaction uses post-quantum scheme "${sig.scheme}", not Falcon-1024 ("f1")`);
-  }
-  const authorizer = tx.authAddr ?? tx.sender;
-  let derived;
-  try {
-    derived = addressFromPQKey(utf8(sig.scheme), sig.publicKey);
-  } catch (e) {
-    return fail(`Falcon public key is malformed: ${(e as Error).message}`);
-  }
-  if (derived.salt !== sig.salt) return fail('Falcon signature carries a non-canonical address salt');
-  if (sig.verified === false) return fail('Falcon signature does not verify over the transaction bytes');
-  if (options.requireLocalSignatureCheck && sig.verified !== true) {
-    return fail('Falcon signature could not be checked locally (raw transaction not available)');
-  }
-  if (derived.address.toString() !== authorizer) {
-    return fail('Falcon public key in the signature does not belong to the authorising address');
-  }
+  const auth = checkFalconAuthority(tx, Boolean(options.requireLocalSignatureCheck));
+  if ('reason' in auth) return fail(auth.reason);
 
   if (receipt.round !== tx.confirmedRound) {
     warnings.push(`receipt says round ${receipt.round}, chain says ${tx.confirmedRound}; using the chain`);
@@ -182,9 +152,53 @@ export function verifyAttestation(
     alg: note.alg,
     n: note.n,
     ...(note.tag !== undefined ? { tag: note.tag } : {}),
-    signatureVerifiedLocally: sig.verified === true,
+    signatureVerifiedLocally: auth.verifiedLocally,
     warnings,
   };
+}
+
+const NOTE_NAMES = { revocation: 'revocation', link: 'identity declaration', unlink: 'identity declaration', log: 'log anchor' } as const;
+
+/** Why `tx` is not a 0-ALGO self-payment by `signer` on `network`; undefined if it is one. */
+export function checkSelfPayment(tx: ChainTransaction, network: NetworkName, signer: string): string | undefined {
+  const net = NETWORKS[network];
+  if (tx.genesisHash !== net.genesisHash || (tx.genesisId !== undefined && tx.genesisId !== net.genesisId)) {
+    return `transaction is on ${tx.genesisId ?? `genesis ${tx.genesisHash}`}, but the receipt says ${network}`;
+  }
+  if (tx.type !== 'pay') return `transaction type is "${tx.type}", expected a payment`;
+  if (tx.receiver !== tx.sender) return 'transaction is not a self-payment (sender != receiver)';
+  if (tx.amount !== 0n) return 'attestation payment amount is not 0';
+  if (tx.closeRemainderTo) return 'attestation payment closes the account (close-remainder-to set)';
+  if (tx.sender !== signer) return `on-chain signer ${tx.sender} differs from the receipt's signer ${signer}`;
+  return undefined;
+}
+
+/** Check that a Falcon-1024 key authorised `tx`, not Ed25519, and that it belongs to the authorising address. */
+export function checkFalconAuthority(
+  tx: ChainTransaction,
+  requireLocal: boolean,
+): { authorizer: string; verifiedLocally: boolean } | { reason: string } {
+  const sig = tx.signature;
+  if (sig.kind !== 'pq') return { reason: `transaction was authorised by ${sig.kind}, not a Falcon-1024 signature` };
+  if (sig.scheme !== FALCON_1024_SCHEME_ID) {
+    return { reason: `transaction uses post-quantum scheme "${sig.scheme}", not Falcon-1024 ("f1")` };
+  }
+  const authorizer = tx.authAddr ?? tx.sender;
+  let derived;
+  try {
+    derived = addressFromPQKey(utf8(sig.scheme), sig.publicKey);
+  } catch (e) {
+    return { reason: `Falcon public key is malformed: ${(e as Error).message}` };
+  }
+  if (derived.salt !== sig.salt) return { reason: 'Falcon signature carries a non-canonical address salt' };
+  if (sig.verified === false) return { reason: 'Falcon signature does not verify over the transaction bytes' };
+  if (requireLocal && sig.verified !== true) {
+    return { reason: 'Falcon signature could not be checked locally (raw transaction not available)' };
+  }
+  if (derived.address.toString() !== authorizer) {
+    return { reason: 'Falcon public key in the signature does not belong to the authorising address' };
+  }
+  return { authorizer, verifiedLocally: sig.verified === true };
 }
 
 // ---------------------------------------------------------------------------

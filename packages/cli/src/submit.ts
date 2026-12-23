@@ -2,7 +2,7 @@ import algosdk from 'algosdk';
 import { checkSigningAuthority } from './authority.js';
 import { NETWORKS, type NetworkName } from '@stele/core';
 import { CliError, NETWORK_LABEL, assertNetworkParams, ensureNetwork, makeAlgod } from './chain.js';
-import type { Config } from './config.js';
+import { defaultKeyFile, type Config } from './config.js';
 import { inspectKeyFile, keyFileExists, loadAccount, type FalconAccount } from './keystore.js';
 import { confirmTyped, passphraseToUnlock } from './prompt.js';
 import { clean, row, type Style } from './ui.js';
@@ -16,7 +16,7 @@ export function fundingHint(network: NetworkName): string {
 /**
  * Everything needed to publish a Falcon-signed 0-ALGO self-payment: the
  * unlocked key, the account it signs for, and an algod client checked to be
- * on Testnet. Shared by `sign` and `revoke`, so both apply the same rules:
+ * on the right network. Shared by `sign` and `revoke`, so both apply the same rules:
  * only a Falcon-1024 key may authorise, checked on-chain.
  */
 export interface SigningContext {
@@ -42,17 +42,24 @@ export interface OpenOptions {
   yes?: boolean;
 }
 
+/** The account that would sign with this configuration, if there is a key file. Not checked on-chain. */
+export function signingAddress(cfg: Config): string | undefined {
+  return cfg.account ?? (keyFileExists(cfg.keyFile) ? inspectKeyFile(cfg.keyFile).address : undefined);
+}
+
 export async function openSigningContext(cfg: Config, opts: OpenOptions): Promise<SigningContext> {
   const { log, style: s } = opts;
   if (cfg.account !== undefined && !algosdk.isValidAddress(cfg.account)) {
     throw new CliError(`--account ${cfg.account} is not a valid Algorand address`);
   }
   if (!keyFileExists(cfg.keyFile)) {
-    throw new CliError(`no key file at ${cfg.keyFile}. Create one with: stele keygen${cfg.network === 'mainnet' ? ' --network mainnet' : ''}`, 3);
+    const other = cfg.network === 'mainnet' ? 'testnet' : 'mainnet';
+    const hint = !cfg.keyExplicit && keyFileExists(defaultKeyFile(other)) ? ` There is a ${NETWORK_LABEL[other]} key here: to use it, add --network ${other}.` : '';
+    throw new CliError(`no key file at ${cfg.keyFile}. Create one with: stele keygen${cfg.network === 'testnet' ? ' --network testnet' : ''}.${hint}`, 3);
   }
   const { address: falconAddress, version, network: keyNetwork } = inspectKeyFile(cfg.keyFile);
   if (keyNetwork !== cfg.network) {
-    throw new CliError(`${cfg.keyFile} is a ${keyNetwork} key, but this command is for ${cfg.network}. Keep one key per network.`);
+    throw new CliError(`${cfg.keyFile} is a ${keyNetwork} key, but this command is for ${cfg.network}. To use it, add --network ${keyNetwork}.`);
   }
   if (!algosdk.isValidAddress(falconAddress)) throw new CliError(`${cfg.keyFile} does not hold a valid address`);
   const sender = cfg.account ?? falconAddress;
@@ -93,11 +100,11 @@ export async function openSigningContext(cfg: Config, opts: OpenOptions): Promis
 }
 
 export interface SendHooks {
-  /** Runs after signing and before submitting; the txid is final at this point. */
-  beforeSubmit?: (txid: string) => void;
-  /** Runs if algod rejects the transaction (nothing was published). */
+  /** Runs after signing and before submitting. The txid is final; after `lastValid` it can no longer be confirmed. */
+  beforeSubmit?: (txid: string, lastValid: number) => void;
+  /** Runs only if algod clearly refuses the transaction (nothing was published). */
   onRejected?: () => void;
-  /** Shown while waiting; e.g. "pending receipts kept at …". */
+  /** Shown when the outcome is unknown; e.g. "pending receipts kept at …". */
   notConfirmedHint?: (txid: string) => string;
 }
 
@@ -115,7 +122,7 @@ export async function sendSelfPayment(
     algosdk.Address.fromString(sender),
   );
   const sp = await algod.getTransactionParams().do();
-  // Check the exact parameters the transaction is built from: only Testnet.
+  // Check the exact parameters the transaction is built from.
   assertNetworkParams(sp, ctx.algodUrl, ctx.network);
   const build = (fee: bigint) =>
     algosdk.makePaymentTxnWithSuggestedParamsFromObject({
@@ -144,14 +151,22 @@ export async function sendSelfPayment(
   }
   const txid = txn.txID();
   const [signed] = await signer.txnSigner([txn], [0]);
-  hooks.beforeSubmit?.(txid);
+  hooks.beforeSubmit?.(txid, Number(txn.lastValid));
 
   log(row(s, 'fee', `${fmtAlgo(fee)} ALGO`));
   try {
     await algod.sendRawTransaction(signed!).do();
   } catch (e) {
-    hooks.onRejected?.();
-    throw new CliError(`algod rejected the transaction: ${(e as Error).message}`);
+    // Only a clear refusal means that nothing was published. If the connection
+    // broke, or a server in between failed, the transaction may be on its way:
+    // deleting the drafts would lose the only copy of its salt.
+    const status = (e as { response?: { status?: number } }).response?.status;
+    if (status !== undefined && status >= 400 && status < 500 && status !== 408) {
+      hooks.onRejected?.();
+      throw new CliError(`algod rejected the transaction: ${(e as Error).message}`);
+    }
+    const hint = hooks.notConfirmedHint?.(txid);
+    throw new CliError(`the connection failed while sending (${(e as Error).message}), so transaction ${txid} may have been accepted.${hint ? ' ' + hint : ''}`);
   }
   log(row(s, 'txid', `${txid} ${s.dim('· waiting for confirmation…')}`));
 

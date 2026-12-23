@@ -13,12 +13,14 @@ stele sign thesis.pdf            # one file...
 stele sign my-dataset            # ...or a whole folder, in one transaction
 stele verify thesis.pdf          # who signed it, and when
 stele verify my-dataset          # also lists files changed, missing or added
+stele log sales.csv              # a file that keeps growing: run it every night
+stele report sales.csv           # the findings as a PDF
 stele help
 ```
 
-Testnet is the default, where ALGO is free. Add `--network mainnet` for
-signatures that matter: each costs about 0.003 ALGO, whatever the number of
-files.
+It signs on Algorand Mainnet. Each signature costs about 0.003 ALGO, whatever the
+number of files, and Stele asks before every transaction. To try it for free, add
+`--network testnet`.
 
 The full guide and the protocol, with everything needed to write an
 independent verifier, are at <https://github.com/dapricu/stele>.

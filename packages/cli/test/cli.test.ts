@@ -14,21 +14,21 @@ const dir = mkdtempSync(join(tmpdir(), 'stele-cli-test-'));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
 describe('config', () => {
-  it('defaults to AlgoNode Testnet', () => {
+  it('defaults to AlgoNode Mainnet', () => {
     const c = resolveConfig({}, {});
-    expect(c.network).toBe('testnet');
-    expect(c.algodUrls).toEqual(DEFAULT_ENDPOINTS.testnet.algod);
-    expect(c.indexerUrls).toEqual(DEFAULT_ENDPOINTS.testnet.indexer);
-    expect(c.keyFile).toBe('.stele/testnet-key.json');
+    expect(c.network).toBe('mainnet');
+    expect(c.algodUrls).toEqual(DEFAULT_ENDPOINTS.mainnet.algod);
+    expect(c.indexerUrls).toEqual(DEFAULT_ENDPOINTS.mainnet.indexer);
+    expect(c.keyFile).toBe('.stele/mainnet-key.json');
   });
-  it('--network mainnet switches default endpoints and key file; explicit values are kept', () => {
-    const m = resolveConfig({ network: 'mainnet' }, {});
-    expect(m).toMatchObject({ network: 'mainnet', keyFile: '.stele/mainnet-key.json', algodUrls: DEFAULT_ENDPOINTS.mainnet.algod });
-    expect(resolveConfig({}, { STELE_NETWORK: 'MainNet' }).network).toBe('mainnet');
+  it('--network testnet switches default endpoints and key file; explicit values are kept', () => {
+    const m = resolveConfig({ network: 'testnet' }, {});
+    expect(m).toMatchObject({ network: 'testnet', keyFile: '.stele/testnet-key.json', algodUrls: DEFAULT_ENDPOINTS.testnet.algod });
+    expect(resolveConfig({}, { STELE_NETWORK: 'TestNet' }).network).toBe('testnet');
     expect(() => resolveConfig({ network: 'betanet' }, {})).toThrow(/testnet.*mainnet/);
     // verify follows the receipt's network unless one was chosen
-    const auto = forNetwork(resolveConfig({ indexer: ['http://mine'] }, {}), 'mainnet');
-    expect(auto).toMatchObject({ network: 'mainnet', algodUrls: DEFAULT_ENDPOINTS.mainnet.algod, indexerUrls: ['http://mine'] });
+    const auto = forNetwork(resolveConfig({ indexer: ['http://mine'] }, {}), 'testnet');
+    expect(auto).toMatchObject({ network: 'testnet', algodUrls: DEFAULT_ENDPOINTS.testnet.algod, indexerUrls: ['http://mine'] });
     expect(() => forNetwork(resolveConfig({ network: 'testnet' }, {}), 'mainnet')).toThrow(/receipt is for mainnet/);
   });
   it('flags beat env, env beats defaults; indexers can be several', () => {

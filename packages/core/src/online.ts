@@ -1,9 +1,11 @@
 import { bytesEqual, concatBytes, utf8 } from './bytes.js';
+import { UnavailableError, readLimited } from './http.js';
 import { findTransactionInBlock } from './block.js';
 import { decodeNote, NOTE_PREFIX } from './note.js';
 import { parseIdentity, type IdentityRef } from './identity-id.js';
 import { confirmIdentity, type IdentityCheckEnv, type IdentityConfirmation } from './identity.js';
 import { NETWORKS, type NetworkName, type Receipt } from './receipt.js';
+import { logNoteSearchPrefix, logRoots, readLogAnchor, type LogAnchor, type LogChain, type OnChainAnchor } from './log.js';
 import {
   REVOCATION_NOTE_SEARCH_PREFIX,
   revocationFromTransaction,
@@ -32,9 +34,6 @@ export interface ChainSources {
   fetch?: typeof fetch;
 }
 
-/** The check could not be completed (network, disagreeing nodes, incomplete search). */
-export class UnavailableError extends Error {}
-
 export const DEFAULT_ENDPOINTS: Record<NetworkName, { algod: string[]; indexer: string[] }> = {
   testnet: { algod: ['https://testnet-api.algonode.cloud'], indexer: ['https://testnet-idx.algonode.cloud'] },
   mainnet: { algod: ['https://mainnet-api.algonode.cloud'], indexer: ['https://mainnet-idx.algonode.cloud'] },
@@ -51,27 +50,15 @@ const MAX_BLOCK_BYTES = 32 * 1024 * 1024;
 const MAX_INDEXER_BYTES = 32 * 1024 * 1024;
 const MAX_SEARCH_PAGES = 20;
 const MAX_CANDIDATES = 2000;
-
-/** Read a response body, refusing anything larger than `max` bytes. */
-export async function readLimited(res: Response, max: number): Promise<Uint8Array> {
-  const declared = Number(res.headers.get('content-length') ?? NaN);
-  if (declared > max) throw new UnavailableError(`response from ${res.url} is too large (${declared} bytes)`);
-  const reader = res.body?.getReader();
-  if (!reader) return new Uint8Array();
-  const chunks: Uint8Array[] = [];
-  let total = 0;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    total += value.length;
-    if (total > max) {
-      await reader.cancel();
-      throw new UnavailableError(`response from ${res.url} is too large (over ${max} bytes)`);
-    }
-    chunks.push(value);
-  }
-  return concatBytes(...chunks);
-}
+/** Anchors of one log: over ten years of hourly ones. */
+const MAX_LOG_PAGES = 100;
+/** An indexer runs a few seconds behind the chain: how often, and how long, to wait for it. */
+const INDEXER_WAITS = 4;
+const INDEXER_WAIT_MS = 2000;
+/** Blocks read at the same time when checking a list of transactions. */
+const BLOCK_CONCURRENCY = 8;
+/** A signer can declare any number of identities, and each one is a request to a server of their choice. */
+const MAX_IDENTITY_CHECKS = 10;
 
 function stripSlash(u: string): string {
   return u.replace(/\/+$/, '');
@@ -91,7 +78,7 @@ export class ChainReader {
     if (this.algodUrls.length === 0) throw new Error('at least one algod node is needed');
   }
 
-  private async rawBlock(nodeIndex: number, round: number): Promise<Uint8Array | undefined> {
+  private async rawBlock(nodeIndex: number, round: number, keep: boolean): Promise<Uint8Array | undefined> {
     const url = this.algodUrls[nodeIndex]!;
     const key = `${url}|${round}`;
     if (this.blocks.has(key)) return this.blocks.get(key);
@@ -109,16 +96,22 @@ export class ChainReader {
     if (res.status === 404) body = undefined;
     else if (!res.ok) throw new UnavailableError(`algod at ${url}: HTTP ${res.status} for block ${round}`);
     else body = await readLimited(res, MAX_BLOCK_BYTES);
-    this.blocks.set(key, body);
+    if (keep) this.blocks.set(key, body);
     return body;
   }
 
-  /** The transaction from block `round`, read from every node; all must agree. */
-  async readFromBlock(txid: string, round: number): Promise<ChainTransaction | undefined> {
+  /**
+   * The transaction from block `round`, read from every node; all must agree.
+   * `keep: false` does not cache the blocks, for long lists of them.
+   */
+  async readFromBlock(txid: string, round: number, keep = true): Promise<ChainTransaction | undefined> {
     const seen: { url: string; evidence?: Uint8Array; tx?: ChainTransaction }[] = [];
     for (let i = 0; i < this.algodUrls.length; i++) {
-      const raw = await this.rawBlock(i, round);
+      const raw = await this.rawBlock(i, round, keep);
       const found = raw ? findTransactionInBlock(raw, txid) : undefined;
+      if (found && found.tx.confirmedRound !== round) {
+        throw new UnavailableError(`algod at ${this.algodUrls[i]} served a different block (${found.tx.confirmedRound}) when asked for ${round}`);
+      }
       seen.push({ url: this.algodUrls[i]!, ...(found ? { evidence: found.evidence, tx: found.tx } : {}) });
     }
     const [first, ...rest] = seen;
@@ -133,12 +126,28 @@ export class ChainReader {
     return first!.tx;
   }
 
-  private async indexerJson(path: string): Promise<{ status: number; body?: any }> {
+  /**
+   * A transaction that an indexer lists. If it cannot be read (nodes that only
+   * keep recent blocks answer 404 for older ones), that is a failure and never
+   * "there is no such transaction": it could be a revocation.
+   */
+  private async readListed(txid: string, round: number): Promise<ChainTransaction> {
+    const tx = await this.readFromBlock(txid, round, false);
+    if (!tx) throw new UnavailableError(`cannot read transaction ${txid} from block ${round}, where the indexer lists it; use an algod node that keeps all blocks`);
+    return tx;
+  }
+
+  async readAllListed(candidates: Iterable<[string, number]>): Promise<ChainTransaction[]> {
+    return mapLimit([...candidates], BLOCK_CONCURRENCY, ([txid, round]) => this.readListed(txid, round));
+  }
+
+  /** `mayBeMissing`: a 404 is an answer (no such transaction). Otherwise it means this is not a working indexer. */
+  private async indexerJson(path: string, mayBeMissing: boolean): Promise<{ status: number; body?: any }> {
     const errors: string[] = [];
     for (const base of this.indexerUrls) {
       try {
         const res = await this.fetchFn(`${base}${path}`, { headers: { accept: 'application/json' }, signal: AbortSignal.timeout(30_000) });
-        if (res.status === 404) return { status: 404 };
+        if (res.status === 404 && mayBeMissing) return { status: 404 };
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         return { status: 200, body: JSON.parse(new TextDecoder().decode(await readLimited(res, MAX_INDEXER_BYTES))) };
       } catch (e) {
@@ -150,38 +159,78 @@ export class ChainReader {
 
   /**
    * Locate a transaction: the hinted round first (receipts carry one), then
-   * the round an indexer reports. Undefined if it is in neither block.
+   * the round an indexer reports. Undefined if it is in neither block; it
+   * throws if the block that should hold it cannot be read.
    */
-  async locate(txid: string, hintRound: number): Promise<ChainTransaction | undefined> {
+  async locate(txid: string, hintRound: number, keep = true): Promise<ChainTransaction | undefined> {
     if (hintRound > 0) {
-      const tx = await this.readFromBlock(txid, hintRound);
+      const tx = await this.readFromBlock(txid, hintRound, keep);
       if (tx) return tx;
     }
-    const { status, body } = await this.indexerJson(`/v2/transactions/${encodeURIComponent(txid)}`);
+    const { status, body } = await this.indexerJson(`/v2/transactions/${encodeURIComponent(txid)}`, true);
     if (status === 404) return undefined;
     const round = normalizeIndexerTransaction(body).confirmedRound;
-    if (round === hintRound) return undefined;
-    return this.readFromBlock(txid, round);
+    const tx = round === hintRound ? undefined : await this.readFromBlock(txid, round, keep);
+    if (!tx && !(await this.rawBlock(0, round, keep))) {
+      throw new UnavailableError(`algod at ${this.algodUrls[0]} does not have block ${round}, which holds the transaction; use a node that keeps all blocks`);
+    }
+    return tx;
   }
 
   /**
    * Every payment by `address` whose note starts with `prefix`, each re-read
    * from its block. Fails closed: if the search cannot be completed, it
-   * throws rather than return a partial list.
+   * throws rather than return a partial list, or one from an indexer that has
+   * not read as far as round `upTo`.
    */
-  async searchNotes(address: string, prefix: Uint8Array): Promise<ChainTransaction[]> {
+  async searchNotes(address: string, prefix: Uint8Array, upTo = 0): Promise<ChainTransaction[]> {
+    const { candidates } = await this.searchCandidates(address, prefix, MAX_SEARCH_PAGES, MAX_CANDIDATES, upTo);
+    return this.readAllListed(candidates);
+  }
+
+  /**
+   * What an indexer lists for that search: ids and rounds, NOT yet checked in
+   * their blocks. Fails closed too. `indexerRound` is how far the indexer had
+   * read; anything later may be missing.
+   */
+  async searchCandidates(
+    address: string,
+    prefix: Uint8Array,
+    maxPages: number,
+    maxCandidates: number,
+    upTo = 0,
+  ): Promise<{ candidates: Map<string, number>; indexerRound: number }> {
+    for (let wait = 0; ; wait++) {
+      const found = await this.searchOnce(address, prefix, maxPages, maxCandidates);
+      if (found.indexerRound >= upTo) return found;
+      if (wait === INDEXER_WAITS) {
+        throw new UnavailableError(
+          `the indexer has only read up to round ${found.indexerRound}, and round ${upTo} is needed to look for revocations and later notes`,
+        );
+      }
+      await new Promise((ok) => setTimeout(ok, INDEXER_WAIT_MS));
+    }
+  }
+
+  private async searchOnce(
+    address: string,
+    prefix: Uint8Array,
+    maxPages: number,
+    maxCandidates: number,
+  ): Promise<{ candidates: Map<string, number>; indexerRound: number }> {
+    let indexerRound = Infinity;
     const b64 = btoa(String.fromCharCode(...prefix));
     const candidates = new Map<string, number>();
     let next: string | undefined;
     let complete = false;
-    for (let page = 0; page < MAX_SEARCH_PAGES; page++) {
+    for (let page = 0; page < maxPages; page++) {
       const q = `?tx-type=pay&limit=1000&note-prefix=${encodeURIComponent(b64)}${next ? `&next=${encodeURIComponent(next)}` : ''}`;
-      const { status, body } = await this.indexerJson(`/v2/accounts/${address}/transactions${q}`);
-      if (status === 404) {
-        complete = true;
-        break;
+      const { body } = await this.indexerJson(`/v2/accounts/${address}/transactions${q}`, false);
+      if (typeof body?.['current-round'] !== 'number' || !Array.isArray(body.transactions)) {
+        throw new UnavailableError('the indexer gave an answer that is not a list of transactions; check its address');
       }
-      const txs: any[] = body?.transactions ?? [];
+      indexerRound = Math.min(indexerRound, body['current-round']);
+      const txs: any[] = body.transactions;
       for (const t of txs) {
         if (t?.sender === address && typeof t.id === 'string' && typeof t['confirmed-round'] === 'number') {
           candidates.set(t.id, t['confirmed-round']);
@@ -193,23 +242,18 @@ export class ChainReader {
         break;
       }
     }
-    if (!complete || candidates.size > MAX_CANDIDATES) {
+    if (!complete || candidates.size > maxCandidates) {
       throw new UnavailableError(
-        `the address has too many candidate notes (over ${MAX_CANDIDATES}) to check them all; the search cannot be completed`,
+        `the address has too many candidate notes (over ${maxCandidates}) to check them all; the search cannot be completed`,
       );
     }
-    const out: ChainTransaction[] = [];
-    for (const [id, round] of candidates) {
-      const tx = await this.readFromBlock(id, round);
-      if (tx) out.push(tx);
-    }
-    return out;
+    return { candidates, indexerRound: Number.isFinite(indexerRound) ? indexerRound : 0 };
   }
 }
 
-/** Revocations published by `address`, each checked in its own block. */
-export async function findRevocations(reader: ChainReader, address: string): Promise<Revocation[]> {
-  const txs = await reader.searchNotes(address, REVOCATION_NOTE_SEARCH_PREFIX);
+/** Revocations published by `address`, each checked in its own block. The indexer must have read as far as round `upTo`. */
+export async function findRevocations(reader: ChainReader, address: string, upTo = 0): Promise<Revocation[]> {
+  const txs = await reader.searchNotes(address, REVOCATION_NOTE_SEARCH_PREFIX, upTo);
   return txs.map((tx) => revocationFromTransaction(tx, address)).filter((r): r is Revocation => r !== undefined);
 }
 
@@ -279,9 +323,14 @@ export async function checkIdentities(
   env: IdentityCheckEnv,
 ): Promise<IdentityStatus[]> {
   const claims = await findIdentityClaims(reader, address, revocations);
-  const out: IdentityStatus[] = [];
-  for (const c of claims) out.push({ ...c, confirmation: await confirmIdentity(c.ref, address, env) });
-  return out;
+  const recent = [...claims].sort((a, b) => b.round - a.round);
+  return mapLimit(recent, MAX_IDENTITY_CHECKS, async (c, i) => ({
+    ...c,
+    confirmation:
+      i < MAX_IDENTITY_CHECKS
+        ? await confirmIdentity(c.ref, address, env)
+        : { status: 'unavailable' as const, detail: `not checked: only the last ${MAX_IDENTITY_CHECKS} declared identities are` },
+  }));
 }
 
 export interface OnlineVerifyOptions {
@@ -322,7 +371,7 @@ export async function verifyOnline(file: Uint8Array | FileDigest, receipt: Recei
   let revocations: Revocation[] = [];
   let revocationCheck: OnlineVerification['revocationCheck'] = 'skipped';
   if (!opts.skipRevocationCheck) {
-    revocations = await findRevocations(reader, result.signer);
+    revocations = await findRevocations(reader, result.signer, result.round);
     revocationCheck = 'checked';
   }
   const revokedBy = revocationsCovering(result.round, revocations);
@@ -335,5 +384,141 @@ export async function verifyOnline(file: Uint8Array | FileDigest, receipt: Recei
     return { ...base, result, revokedBy, revocationCheck, identities, identityCheck: 'checked' };
   } catch (e) {
     return { ...base, result, revokedBy, revocationCheck, identityCheck: 'unavailable', identityError: (e as Error).message };
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Logs
+
+async function mapLimit<T, R>(items: readonly T[], limit: number, fn: (item: T, index: number) => Promise<R>): Promise<R[]> {
+  const out: R[] = new Array(items.length);
+  let next = 0;
+  const worker = async () => {
+    while (next < items.length) {
+      const i = next++;
+      out[i] = await fn(items[i]!, i);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
+  return out;
+}
+
+/**
+ * Anchors of a log that exist on-chain, apart from the transactions in
+ * `known`. Each is checked in its own block before it is believed.
+ */
+export async function findLogAnchors(
+  reader: ChainReader,
+  signer: string,
+  id: Uint8Array,
+  known: ReadonlySet<string> = new Set(),
+  upTo = 0,
+): Promise<{ others: OnChainAnchor[]; listed: ReadonlySet<string>; indexerRound: number }> {
+  const { candidates, indexerRound } = await reader.searchCandidates(signer, logNoteSearchPrefix(id), MAX_LOG_PAGES, MAX_LOG_PAGES * 1000, upTo);
+  const unknown = await reader.readAllListed([...candidates].filter(([txid]) => !known.has(txid)));
+  const read = unknown.map((tx) => readLogAnchor(tx, { network: reader.sources.network, signer, id }));
+  const others = read.flatMap((r) => ('anchor' in r ? [r.anchor] : [])).sort((a, b) => a.seq - b.seq || a.round - b.round);
+  return { others, listed: new Set(candidates.keys()), indexerRound };
+}
+
+export interface CheckedAnchor extends LogAnchor {
+  timestamp?: Date;
+  /** Set if this anchor is not on-chain as the log file says. */
+  problem?: string;
+  /** Confirmed after the round of a revocation by the signer. */
+  revoked: boolean;
+}
+
+export interface OnlineLogVerification {
+  anchors: CheckedAnchor[];
+  authorizer?: string;
+  /** Anchors on-chain with later numbers than the log file knows: it is out of date, or was cut short. */
+  newer: OnChainAnchor[];
+  /** Different anchors on-chain with a number the log file already uses: two histories were published. */
+  conflicts: OnChainAnchor[];
+  revokedBy: Revocation[];
+  revocationCheck: 'checked' | 'skipped';
+  /** Whether the chain was searched for `newer` and `conflicts`. */
+  completenessCheck: 'checked' | 'skipped';
+  identities: IdentityStatus[];
+  identityCheck: 'checked' | 'skipped' | 'unavailable';
+  identityError?: string;
+  nodes: number;
+}
+
+/**
+ * Check a log's anchors against Algorand. The caller compares the file itself
+ * with `size` and `hash` of each anchor. Throws UnavailableError when the
+ * answer cannot be determined.
+ */
+export async function verifyLogOnline(
+  chain: LogChain,
+  opts: OnlineVerifyOptions & { onProgress?: (done: number, total: number) => void },
+): Promise<OnlineLogVerification> {
+  if (chain.network !== opts.sources.network) {
+    throw new UnavailableError(`the log is for ${chain.network}, but the endpoints are for ${opts.sources.network}`);
+  }
+  const reader = new ChainReader(opts.sources);
+  const roots = logRoots(chain);
+  const want = { network: chain.network, signer: chain.signer, id: chain.id };
+  let authorizer: string | undefined;
+  let done = 0;
+  const anchors = await mapLimit(chain.anchors, BLOCK_CONCURRENCY, async (a, i): Promise<CheckedAnchor> => {
+    const tx = await reader.locate(a.txid, a.round, false);
+    opts.onProgress?.(++done, chain.anchors.length);
+    if (!tx) return { ...a, revoked: false, problem: `transaction ${a.txid} was not found` };
+    const read = readLogAnchor(tx, want);
+    if ('reason' in read) return { ...a, revoked: false, problem: read.reason };
+    const { seq, root, round, timestamp } = read.anchor;
+    if (i === chain.anchors.length - 1) authorizer = read.anchor.authorizer;
+    const at = { ...a, round, ...(timestamp ? { timestamp } : {}), revoked: false };
+    if (seq !== a.seq) return { ...at, problem: `transaction ${a.txid} is anchor ${seq}, not ${a.seq}` };
+    if (!bytesEqual(root, roots[i]!)) return { ...at, problem: 'the log file does not match what was signed in this anchor or an earlier one' };
+    return at;
+  });
+  for (let i = 1; i < anchors.length; i++) {
+    if (!anchors[i]!.problem && anchors[i]!.round < anchors[i - 1]!.round) anchors[i]!.problem = 'confirmed before the anchor that precedes it';
+  }
+
+  const base = {
+    anchors,
+    ...(authorizer ? { authorizer } : {}),
+    newer: [] as OnChainAnchor[],
+    conflicts: [] as OnChainAnchor[],
+    revokedBy: [] as Revocation[],
+    identities: [] as IdentityStatus[],
+    nodes: reader.algodUrls.length,
+  };
+  if (opts.skipRevocationCheck) {
+    return { ...base, revocationCheck: 'skipped', completenessCheck: 'skipped', identityCheck: 'skipped' };
+  }
+  // Only rounds read from the chain: the log file could claim any.
+  const lastRound = Math.max(0, ...anchors.filter((a) => !a.problem).map((a) => a.round));
+  const revocations = await findRevocations(reader, chain.signer, lastRound);
+  const cutoff = revocations.length ? Math.min(...revocations.map((r) => r.revokeAfter)) : Infinity;
+  for (const a of anchors) a.revoked = a.round > cutoff;
+  const revokedBy = revocationsCovering(lastRound, revocations);
+
+  // Whoever holds a revoked key must not be able to discredit the log: ignore what came after.
+  const { others, listed } = await findLogAnchors(reader, chain.signer, chain.id, new Set(chain.anchors.map((a) => a.txid)), lastRound);
+  const unlisted = anchors.find((a) => !a.problem && !listed.has(a.txid));
+  if (unlisted) {
+    throw new UnavailableError(`the indexer does not list anchor ${unlisted.seq}, which is on-chain, so it may be hiding others; use another indexer`);
+  }
+  const live = others.filter((o) => o.round <= cutoff);
+  const last = chain.anchors.length;
+  const checked = {
+    ...base,
+    newer: live.filter((o) => o.seq > last),
+    conflicts: live.filter((o) => o.seq <= last),
+    revokedBy,
+    revocationCheck: 'checked' as const,
+    completenessCheck: 'checked' as const,
+  };
+  if (!opts.identity) return { ...checked, identityCheck: 'skipped' };
+  try {
+    return { ...checked, identities: await checkIdentities(reader, chain.signer, revocations, opts.identity), identityCheck: 'checked' };
+  } catch (e) {
+    return { ...checked, identityCheck: 'unavailable', identityError: (e as Error).message };
   }
 }

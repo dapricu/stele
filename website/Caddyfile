@@ -1,0 +1,20 @@
+# The static site, behind the server's own Caddy (which does HTTPS). No admin API, no certificates.
+{
+	admin off
+	auto_https off
+	persist_config off
+}
+
+:8080 {
+	root * /srv/site
+	encode zstd gzip
+	header Cache-Control "no-cache"
+	header /fonts/* Cache-Control "public, max-age=31536000, immutable"
+	header {
+		Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+		-Server
+	}
+	file_server
+}

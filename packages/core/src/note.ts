@@ -52,7 +52,21 @@ export interface IdentityNote {
   id: string;
 }
 
-export type SteleNote = AttestationNote | RevocationNote | IdentityNote;
+/** Log anchor (README: Protocol > Logs). `log` and `seq` are public on purpose. */
+export interface LogNote {
+  kind: 'log';
+  v: number;
+  alg: FingerprintAlg;
+  /** Which log this anchors: 32 random bytes chosen with its first anchor. */
+  log: Uint8Array;
+  root: Uint8Array;
+  /** 1 for the first anchor, then 2, 3… */
+  seq: number;
+}
+
+export const LOG_ID_LENGTH = 32;
+
+export type SteleNote = AttestationNote | RevocationNote | IdentityNote | LogNote;
 
 export class NoteError extends Error {}
 
@@ -90,6 +104,13 @@ export function encodeIdentityNote(action: 'link' | 'unlink', identity: string):
   }
   if (ref.id !== identity) throw new NoteError(`identity must be written canonically as "${ref.id}"`);
   return finish({ v: PROTOCOL_VERSION, [action]: ref.id });
+}
+
+export function encodeLogNote(input: { log: Uint8Array; root: Uint8Array; seq: number }): Uint8Array {
+  if (input.log.length !== LOG_ID_LENGTH) throw new NoteError(`log must be ${LOG_ID_LENGTH} bytes`);
+  if (input.root.length !== HASH_LENGTH) throw new NoteError(`root must be ${HASH_LENGTH} bytes`);
+  if (!Number.isSafeInteger(input.seq) || input.seq < 1) throw new NoteError('seq must be an integer >= 1');
+  return finish({ v: PROTOCOL_VERSION, alg: 'sha512', log: input.log, root: input.root, seq: input.seq });
 }
 
 function finish(body: Record<string, unknown>): Uint8Array {
@@ -146,6 +167,14 @@ export function decodeNote(note: Uint8Array): SteleNote {
     }
     requireCanonical(note, encodeRevocationNote(r));
     return { kind: 'revocation', v: m.v, revokeAfter: r };
+  }
+
+  if ('log' in m) {
+    if (!(m.log instanceof Uint8Array) || !(m.root instanceof Uint8Array)) throw new NoteError('log and root must be binary');
+    if (typeof m.seq !== 'number') throw new NoteError('seq must be an integer >= 1');
+    if (!isSupportedAlg(m.alg)) throw new NoteError(`unsupported fingerprint alg ${JSON.stringify(m.alg)}`);
+    requireCanonical(note, encodeLogNote({ log: m.log, root: m.root, seq: m.seq }));
+    return { kind: 'log', v: m.v, alg: m.alg, log: m.log, root: m.root, seq: m.seq };
   }
 
   if (!isSupportedAlg(m.alg)) throw new NoteError(`unsupported fingerprint alg ${JSON.stringify(m.alg)}`);

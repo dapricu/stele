@@ -1,6 +1,6 @@
 # Stele
 
-*Developed by **shark.lumirogue.algo**.*
+*Developed by **shark.lumirogue.algo**. Website: <https://stele.lumirogue.com>.*
 
 Stele proves that **a specific Algorand account signed a specific file before a
 specific date**. The account is a native **Falcon-1024** (post-quantum) account,
@@ -14,16 +14,17 @@ permission. The [Protocol](#protocol) section below has every rule needed to
 write an independent verifier, so proofs stay checkable even if this project
 disappears.
 
-> **v0.4:** installs with one command, signs **whole folders**, and has a
-> [GitHub Action](#github-action). Runs on Algorand **Mainnet** and Testnet; see
-> [Networks and Mainnet](#networks-and-mainnet).
+> **v0.5:** [logs](#log) that can be audited as they grow, [several
+> signatures](#several-signatures) on the same file, and [PDF reports](#report).
+> Runs on Algorand **Mainnet** and Testnet; see [Networks and
+> Mainnet](#networks-and-mainnet).
 
 ## Packages
 
 | Package | What it is |
 | --- | --- |
 | [`@stele/core`](packages/core) | Fingerprints, salts, Merkle tree, note, receipt and folder manifest encoding, and the complete online verification (raw blocks, revocations, identities). No Node-only APIs. Compiled into the CLI; not on npm by itself. |
-| [`stele-cli`](packages/cli) | The `stele` command, on npm: `keygen`, `sign`, `verify`, `pdf`, `revoke`, `link`, `unlink`, `identity`. |
+| [`stele-cli`](packages/cli) | The `stele` command, on npm: `keygen`, `sign`, `verify`, `log`, `report`, `pdf`, `revoke`, `link`, `unlink`, `identity`. |
 | [`test-vectors/`](test-vectors) | Sample files with fixed salts and the expected leaf, root and note bytes. |
 
 ## Install
@@ -69,24 +70,30 @@ stele help
 
 ```sh
 stele keygen                 # 1. create your key (choose a passphrase and keep it safe)
-                             # 2. fund the address it shows at https://lora.algokit.io/testnet/fund
+                             # 2. send a little ALGO to the address it shows
 stele sign my-document.pdf   # 3. sign a file: writes my-document.pdf.stele.json next to it
 stele verify my-document.pdf # 4. check it: should say VALID
 ```
+
+This signs on Algorand **Mainnet**, for real. Each signature costs about 0.003
+ALGO, and an account must keep 0.1 ALGO, so 1 ALGO is enough for some 300
+signatures. Stele shows what it is about to publish and asks you to type
+`mainnet` each time.
+
+**To try it for free first**, add `--network testnet` to `keygen` and `sign`, and
+get free ALGO at <https://lora.algokit.io/testnet/fund>. See [Networks and
+Mainnet](#networks-and-mainnet).
 
 **Where your key lives.** By default `stele` looks for your key in a `.stele`
 folder inside the folder you are working in. If you sign files in different
 folders, tell Stele where your key is once and for all, *before* running
 `stele keygen`:
 
-- Windows: `[Environment]::SetEnvironmentVariable("STELE_KEY_FILE", "$HOME\.stele\testnet-key.json", "User")`
-- macOS: `echo 'export STELE_KEY_FILE="$HOME/.stele/testnet-key.json"' >> ~/.zshrc`
-- Linux: `echo 'export STELE_KEY_FILE="$HOME/.stele/testnet-key.json"' >> ~/.bashrc`
+- Windows: `[Environment]::SetEnvironmentVariable("STELE_KEY_FILE", "$HOME\.stele\mainnet-key.json", "User")`
+- macOS: `echo 'export STELE_KEY_FILE="$HOME/.stele/mainnet-key.json"' >> ~/.zshrc`
+- Linux: `echo 'export STELE_KEY_FILE="$HOME/.stele/mainnet-key.json"' >> ~/.bashrc`
 
 Then open a new terminal. Back up that key file, and never share it.
-
-These steps use Testnet, where ALGO is free. When you are ready to sign for
-real, do the same on Mainnet: see [Networks and Mainnet](#networks-and-mainnet).
 
 The rest of this README explains every command in detail (see [Usage](#usage)).
 
@@ -107,8 +114,8 @@ running the old version.
 | `node` / `npm` / `stele` is *not recognized* or *command not found* | Close the terminal and open a new one. |
 | *Running scripts is disabled on this system* (Windows) | Type `npm.cmd` instead of `npm` and `stele.cmd` instead of `stele`. |
 | *Permission denied* or `EACCES` when installing (macOS, Linux) | Follow [npm's guide](https://docs.npmjs.com/resolving-eacces-permissions-errors-when-installing-packages-globally); don't use `sudo`. |
-| `no key file at .stele/testnet-key.json` | You are in a different folder from where you created your key. Go back to that folder, or set `STELE_KEY_FILE` as described above. |
-| `account … has 0.000000 ALGO` | Fund your address (Testnet ALGO is free) and try again. |
+| `no key file at .stele/mainnet-key.json` | You are in a different folder from where you created your key: go back to it, or set `STELE_KEY_FILE` as described above. If your key is for Testnet, add `--network testnet`. |
+| `account … has 0.000000 ALGO` | Send some ALGO to your address and try again. On Testnet it is free. |
 
 ### For developers
 
@@ -147,9 +154,8 @@ stele keygen
 ```
 
 This asks for a passphrase, creates a Falcon-1024 key in
-`.stele/testnet-key.json` (encrypted, see [Key safety](#key-safety)), and prints
-its **address**. Fund that address with Testnet ALGO (for example at
-<https://lora.algokit.io/testnet/fund>), or rekey an existing account to it (see
+`.stele/mainnet-key.json` (encrypted, see [Key safety](#key-safety)), and prints
+its **address**. Send ALGO to that address, or rekey an existing account to it (see
 below). It never overwrites an existing key; use `--key <path>` for more than one.
 
 ### Sign
@@ -203,6 +209,29 @@ or its manifest has moved, pass `--manifest <path>`.
 - To sign a new state of the same folder, move the earlier manifest and receipt
   somewhere safe first; Stele never replaces them.
 
+#### Several signatures
+
+Different accounts can sign the same file or folder: both parties of a contract,
+or an auditor who confirms what a company signed. Each one runs `stele sign`
+with their own key, next to the earlier receipt:
+
+```sh
+stele sign contract.pdf      # first account:  contract.pdf.stele.json
+stele sign contract.pdf      # second account: contract.pdf.stele.ABCD2345.json
+stele verify contract.pdf    # checks and shows both
+```
+
+The second receipt is named after the first 8 characters of its signer's
+address. Each signature is independent: nobody needs the others' keys, and
+order does not matter. If people work on different computers, just put all the
+receipts next to the file. Stele refuses to add a signature if the file has
+changed since an earlier one, or if the same account signed it already.
+
+`verify` gives one result for the file and one per signature. The worst decides
+the exit code; use `--receipt` to check only one. A signature says who signed,
+**not** whether everybody who should have signed did: name them with
+[`--signer`](#verify), or check that the accounts shown are the ones you expect.
+
 #### Signing as an existing account (rekey)
 
 If you already have an Algorand account, you can keep its address and make it
@@ -241,7 +270,8 @@ take any server's word for them. The receipt's round says which block to read;
 an indexer is only asked for the round if that one is wrong. To avoid trusting
 a single node, give several independent `--algod` endpoints: `verify` fetches
 the block from each and refuses to answer unless they all serve the same bytes.
-The `--algod-token` is sent only to the first of them.
+The `--algod-token` is sent only to the first of them. Use nodes that keep all
+blocks (*archival*, as AlgoNode's are): with others, old signatures cannot be checked.
 
 Anything printed that comes from outside (tags, receipts, file names, server
 replies) has its control characters shown as escapes like ``, so it can't
@@ -254,9 +284,98 @@ indexer can be reached to look, `verify` stops with exit code 2 instead of
 answering VALID; `--skip-revocation-check` verifies without that check and
 says so in the output.
 
+**`VALID` tells you who signed, not that it was the right person.** Someone could
+change a file and sign it again with a key of their own: it would be valid, by
+another account. When you know who should have signed, say so, and Stele checks it
+for you:
+
+```sh
+stele verify contract.pdf --signer <address> --signer <another address>
+```
+
+Every account named must have signed, or the result is `UNEXPECTED` with exit
+code 1. Signatures by others do not matter. Get the addresses from the people
+themselves, not from the files you are checking.
+
 Exit codes: `0` valid · `1` invalid (with a reason) · `2` could not check
 (missing file, network, config) · `3` needs a key, funding or setup ·
 `4` valid signature, but revoked by the signer.
+
+### Log
+
+For a file that **keeps growing**, such as a sales ledger, an access log or a
+lab notebook in plain text, one signature is not enough: it stops matching as
+soon as a line is added. `stele log` signs the file again and again, and links
+each time to the one before:
+
+```sh
+stele log sales.csv          # run it whenever the file has grown
+stele verify sales.csv
+```
+
+Each run (an *anchor*) signs everything the file holds so far. `verify` then
+shows whether anything already anchored was edited or deleted, which anchor
+signed that part, on what date, and around which lines. The record is kept in
+`sales.csv.stele-log.json`; keep it with the file. An anchor costs one
+signature: about 1.1 ALGO a year for a daily one.
+
+| Result | Meaning |
+| --- | --- |
+| `VALID` | Everything anchored is as it was signed. Lines added since the last anchor are pointed out: they are not covered yet. |
+| `CHANGED` | Something already anchored was edited or deleted. |
+| `INCOMPLETE` | There are later anchors on-chain that this copy does not have: it is old, or its end was cut off. |
+| `UNEXPECTED` | It is not the log, or not by the account, that you named with `--log-id` or `--signer`. |
+| `INVALID` | The log file does not match the chain, or two different versions of one anchor were published. |
+
+- **The file may only grow at its end.** That is how CSV, TXT and JSON Lines
+  files work. Word, Excel (`.xlsx`) and databases rewrite the whole file: export
+  to CSV, or sign copies with `stele sign`.
+- `stele log` refuses to sign if something already anchored has changed, and
+  signs nothing if there is nothing new (`--always` does it anyway, to record
+  that nothing changed until then).
+- `--every 25h` on `verify` warns about gaps longer than that, for a log that
+  should be anchored daily. Leave some margin.
+- **If someone will audit you, give them the *log id* at the start.** Nothing
+  stops an account from keeping two logs; whoever knows the id will not accept
+  another one. For the same reason, an auditor should ask for it early on, and
+  check it every time: `stele verify sales.csv --log-id <id> --signer <address>`.
+  With `--signer`, the log must be kept by one of the accounts named; an auditor's
+  signature next to it is not enough.
+- An auditor can sign a log with `stele sign sales.csv`, using their own key.
+  Their signature covers it up to the last anchor, and stays valid as it grows.
+- Only what was anchored is protected. An entry changed before the next anchor,
+  or never written, leaves no trace: anchor often.
+- The log id, the number of each anchor and its time are **public**. The size and
+  the contents are not.
+
+**To run it every night**, use Task Scheduler on Windows or `cron` on macOS and
+Linux, with a key made only for this and a small balance:
+
+```sh
+# crontab: every day at 23:55. The passphrase file must be readable only by you.
+55 23 * * * STELE_PASSPHRASE="$(cat ~/.stele/log-pass)" STELE_KEY_FILE=~/.stele/log-key.json stele log ~/shop/sales.csv --yes
+```
+
+`cron` does not know where npm installs programs: if it cannot find `stele`, write
+its full path (`command -v stele` shows it).
+
+If a run is interrupted or the network does not answer, run it again: it picks up
+where it left off, and never anchors the same thing twice.
+
+### Report
+
+```sh
+stele report my-dataset
+stele report sales.csv --every 25h --out sales-2026.pdf
+```
+
+Runs the same checks as `verify` and writes the findings as a PDF, for people who
+do not use a terminal: the result, what changed, who signed and when, every
+anchor of a log, and how to repeat the check. Unlike a certificate it is written
+whatever the result, with the same exit codes as `verify`.
+
+**The report is a summary, not a proof**: like any PDF, it can be edited. Send it
+with the original file and the files Stele wrote next to it.
 
 ### Revoke
 
@@ -291,7 +410,7 @@ type `link` first) and then prints what to add on the other side:
 
 | Identity | What to publish |
 | --- | --- |
-| `orcid:` | On your ORCID record, under *Websites & social links*, a link named “Stele signing address” to `https://lora.algokit.io/testnet/account/<your address>` (the address may also appear in the biography). |
+| `orcid:` | On your ORCID record, under *Websites & social links*, a link named “Stele signing address” to `https://lora.algokit.io/mainnet/account/<your address>` (the address may also appear in the biography). |
 | `dns:` | A TXT record at `_stele.<domain>` with the value `stele-address=<your address>`. |
 | `web:` | A file at `https://<domain>/.well-known/stele.json` (served directly, without redirects) containing `{"stele": 1, "addresses": ["<your address>"]}`. |
 
@@ -341,48 +460,50 @@ receipt.
 Sign build results or datasets from a GitHub workflow:
 
 ```yaml
-- uses: dapricu/stele@v0.4.0
+- uses: dapricu/stele@v0.5.0   # or the full commit hash of that version, which cannot be moved
   with:
     files: |
       dist/app.zip
       my-dataset
-    network: mainnet
     key: ${{ secrets.STELE_KEY }}
     passphrase: ${{ secrets.STELE_PASSPHRASE }}
 ```
 
 Receipts and manifests are written next to the files; upload them with your
-release. Other inputs: `exclude`, `tag`, `account` and `version`. The action
+release. It signs on Mainnet; use
+`network: testnet` to try it out. Other inputs: `exclude`, `tag`, `account` and `version`. The action
 installs Node.js 24 in the job.
 
 **Use a key made only for this**, with a small balance, and never your personal
 one: anyone who can change your workflows can sign with it. Create it with
-`stele keygen --network mainnet --key ci-key.json`, then store the contents of
+`stele keygen --key ci-key.json`, then store the contents of
 that file (it is encrypted) and its passphrase as two repository secrets. If it
 leaks, `stele revoke` that key; signatures made with your own are not affected.
 
 ### Networks and Mainnet
 
-`--network testnet|mainnet` (or `STELE_NETWORK`) selects the network; Testnet is
-the default. Default endpoints and the key file follow the network
-(`.stele/testnet-key.json`, `.stele/mainnet-key.json`), and a key is only ever
-used on the network it was created for. `verify` follows the network named in
-the receipt.
+Stele signs on **Mainnet** unless you say otherwise. `--network testnet` (or
+`STELE_NETWORK=testnet`) selects Testnet, where ALGO is free: use it to try things
+out, not for signatures that matter.
 
-**Use Mainnet for attestations that matter**, and Testnet to try things out
-(Testnet ALGO is free). On Mainnet every transaction is permanent and its fee is
-paid in real ALGO, so `sign`, `revoke`, `link` and `unlink` show what they are
-about to publish and ask you to type `mainnet` before each transaction (`--yes`
-skips this in scripts). To set up Mainnet:
+On Mainnet every transaction is permanent and its fee is paid in real ALGO, so
+`sign`, `log`, `revoke`, `link` and `unlink` ask you to type `mainnet` before each
+one. `--yes` skips this in scripts.
 
 ```sh
-stele keygen --network mainnet               # a separate key for Mainnet
-                                             # send ALGO to the address it shows
-stele sign thesis.pdf --network mainnet
+stele keygen --network testnet               # a separate key for Testnet
+                                             # free ALGO: https://lora.algokit.io/testnet/fund
+stele sign thesis.pdf --network testnet
 stele verify thesis.pdf                      # follows the receipt's network
 ```
 
-To use Mainnet by default, set `STELE_NETWORK=mainnet` in your profile.
+Default endpoints and the key file follow the network
+(`.stele/mainnet-key.json`, `.stele/testnet-key.json`), and a key is only ever
+used on the network it was created for. `verify` follows the network named in the
+receipt.
+
+**Coming from v0.4 or earlier?** The default was Testnet then. Add
+`--network testnet` to keep using your Testnet key; receipts are not affected.
 
 Protocol version 1 is stable: notes, receipts and certificates published on
 Mainnet will remain readable by every future version of Stele.
@@ -391,10 +512,10 @@ Mainnet will remain readable by every future version of Stele.
 
 | Flag | Env var | Default |
 | --- | --- | --- |
-| `--network <name>` | `STELE_NETWORK` | `testnet` |
-| `--algod <url>` (repeatable) | `STELE_ALGOD_URL` (comma-separated) | AlgoNode for the network, e.g. `https://testnet-api.algonode.cloud` |
+| `--network <name>` | `STELE_NETWORK` | `mainnet` |
+| `--algod <url>` (repeatable) | `STELE_ALGOD_URL` (comma-separated) | AlgoNode for the network, e.g. `https://mainnet-api.algonode.cloud` |
 | `--algod-token <t>` | `STELE_ALGOD_TOKEN` | *(none)* |
-| `--indexer <url>` (repeatable) | `STELE_INDEXER_URL` (comma-separated) | AlgoNode for the network, e.g. `https://testnet-idx.algonode.cloud` |
+| `--indexer <url>` (repeatable) | `STELE_INDEXER_URL` (comma-separated) | AlgoNode for the network, e.g. `https://mainnet-idx.algonode.cloud` |
 | `--key <path>` | `STELE_KEY_FILE` | `.stele/<network>-key.json` |
 | `--account <address>` | `STELE_ACCOUNT` | the Falcon key's own address |
 | `--max-fee <ALGO>` | `STELE_MAX_FEE` | `0.003`, the normal fee of a signature |
@@ -554,7 +675,7 @@ verification result is unchanged and the identity is reported as not checked.
 {
   "protocol": "stele",
   "v": 1,
-  "network": "testnet",
+  "network": "mainnet",
   "txid": "<52-character transaction id>",
   "round": 51234567,
   "signer": "<58-character Algorand address>",
@@ -568,6 +689,8 @@ verification result is unchanged and the identity is reported as not checked.
 - `round` and `signer` are convenience copies. Verifiers re-read them from the
   chain and never trust them.
 - `file.name` is not part of the fingerprint.
+- Further signatures of the same file have a receipt each, conventionally named
+  `<file>.stele.<first 8 characters of the signer>.json`. They are independent.
 - `merkle.path` runs from the leaf up to the root. `side` is the side the
   *sibling* is on: `"left"` means `parent = node(sibling, current)`, `"right"`
   means `parent = node(current, sibling)`. A level where the node moved up
@@ -606,6 +729,61 @@ compares. The folder matches only if both lists have the same paths and every
 size and hash is equal. A link or special file never matches. The verifier must
 also say what it left out.
 
+### Logs
+
+A log is a file that only grows. Each *anchor* covers the first `size` bytes of
+the file and, through the previous root, every earlier anchor:
+
+```
+hash = SHA-512(first size bytes of the file)
+root = SHA-512("stele-log" ‖ id ‖ salt ‖ previous root ‖ seq ‖ size ‖ hash)
+```
+
+- `id`: 32 random bytes, chosen with the first anchor and the same in all of them.
+- `salt`: 32 random bytes, new for each anchor.
+- `previous root`: the root of the anchor before, or 64 zero bytes for the first.
+- `seq`: 1, 2, 3… and `size`, each as 8 bytes, big-endian. `size` never decreases.
+
+It is published as a 0-ALGO self-payment, always by the same account, with the
+note `"stele1:" ‖ msgpack({alg: "sha512", log: <id>, root: <root>, seq: <seq>, v: 1})`,
+canonical as always: `log` as `bin 8` of 32 bytes and `root` of 64. Verifiers from
+before v0.5 do not know this note and reject it; it does not affect other notes.
+
+The log file `<file>.stele-log.json` holds what is needed to recompute the roots:
+
+```json
+{
+  "stele-log": 1,
+  "network": "mainnet",
+  "signer": "<58-character Algorand address>",
+  "id": "<hex, 32 bytes>",
+  "alg": "sha512",
+  "file": {"name":"sales.csv"},
+  "anchors": [
+    {"seq":1,"txid":"<transaction id>","round":51234567,"size":1024,"hash":"<hex, 64 bytes>","salt":"<hex, 32 bytes>"}
+  ]
+}
+```
+
+A verifier:
+
+1. Hashes the beginning of the file up to each `size` and compares it with `hash`.
+   The first that differs is where the change is; all later ones differ too.
+2. Recomputes every root from the log file, and checks each anchor's transaction as
+   in [Verification](#verification), steps 3 and 4: from its raw block, a self-payment
+   by `signer`, with a locally verified Falcon-1024 signature, and with this `id`,
+   `seq` and `root`. Rounds must not decrease.
+3. Asks an indexer for all notes by `signer` that start with
+   `"stele1:" 0x85 0xa3 "alg" 0xa6 "sha512" 0xa3 "log" 0xc4 0x20 ‖ id`, and checks in
+   its block each one the log file does not list. A higher `seq` means the copy is
+   not complete; one already used means two histories were published. If this search
+   cannot be completed, the verifier must say so and not report the log as valid.
+4. Applies [revocations](#revocation) to each anchor. Unlisted anchors from after a
+   revocation's round are ignored, so a stolen key cannot discredit the log.
+
+An indexer could hide anchors in step 3, as it could a revocation: use several, or
+ones you trust.
+
 ### Verification
 
 Given a file and its receipt, a verifier:
@@ -620,7 +798,8 @@ Given a file and its receipt, a verifier:
    if the transaction is not in that block, an indexer can supply the round.
 4. Checks that the transaction:
    - is on the network the receipt names, compared by **genesis hash**
-     (Testnet: `SGO1GKSzyE7IEPItTxCByw9x8FmnrCDexi9/cOUJOiI=`);
+     (Mainnet: `wGHE2Pwdvd7S12BL5FaOP20EGYesN73ktiC1qzkkit8=`,
+     Testnet: `SGO1GKSzyE7IEPItTxCByw9x8FmnrCDexi9/cOUJOiI=`);
    - is a payment of 0 ALGO with sender = receiver = `signer`, and does not
      close the account;
    - has a note that starts with `stele1:`, decodes, has a supported `v` and
@@ -630,8 +809,8 @@ Given a file and its receipt, a verifier:
    - was authorised by a **Falcon-1024 signature**, not Ed25519: the signed
      transaction carries `pqsig` with scheme `"f1"`. The signature must
      **verify locally** over `"TX" ‖ msgpack(txn)`, and the public key in it
-     must derive (algosdk `addressFromPQKey`, canonical salt) to the sender,
-     or to the authorising address (`sgnr`) if the account was rekeyed.
+     must give the address of the sender, or of the authorising address (`sgnr`)
+     if the account was rekeyed (see [Falcon addresses](#falcon-addresses)).
 5. Looks for [revocations](#revocation) by the signer, and reports the
    attestation as revoked if one covers its round.
 6. Looks up the signer's [identity declarations](#identity) and reports each
@@ -644,6 +823,32 @@ Old attestations stay valid.
 What is still trusted: that the algod node(s) serve the real block. Checking
 the block's own certificate, or following Algorand's Falcon-signed State
 Proofs, would remove that too; Stele does not do it yet.
+
+An indexer only says where to look. If a transaction it lists cannot be read from
+its block, for example because the node only keeps recent blocks, the verifier
+must stop and say so: it could be a revocation. The same goes for an indexer that
+has not yet read as far as the round of the signature.
+
+### Falcon addresses
+
+The address of a Falcon-1024 public key is not the key itself, as with Ed25519,
+but a hash of it:
+
+```
+raw     = SHA-512/256("PQA" ‖ "f1" ‖ salt ‖ public key)
+address = base32(raw ‖ last 4 bytes of SHA-512/256(raw))      58 characters, no padding
+```
+
+`salt` is one byte: the lowest value, from 0, for which `raw` could not also be an
+Ed25519 public key. That is, read `raw` as a little-endian number without its top
+bit, reduce it modulo 2²⁵⁵ − 19 to get `y`, and there is no `x` with
+−x² + y² = 1 + d·x²·y². The signature carries this salt (`slt`, absent if 0), and
+the verifier must check that it is that lowest value. This is Algorand's rule;
+algosdk has it as `addressFromPQKey`.
+
+[`test-vectors/verify.mjs`](test-vectors/verify.mjs) is a second verifier written
+only from this section, without Stele's code or algosdk. The tests check that both
+give the same answer, also for thousands of damaged proofs.
 
 ### What a valid result means
 

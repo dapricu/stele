@@ -58,9 +58,17 @@ export function pathKey(p: string, platform: NodeJS.Platform = process.platform)
   return platform === 'win32' || platform === 'darwin' ? abs.toLowerCase() : abs;
 }
 
-/** Receipts, certificates, drafts and folder manifests are never part of a batch picked by wildcard. */
+/** Receipts, certificates, drafts, manifests, logs and reports are never part of a batch picked by wildcard. */
 export function isSteleArtifact(name: string): boolean {
-  return /\.(stele\.(json|pdf|json\.pending)|stele-manifest\.json)$/i.test(name);
+  return (
+    /\.(stele\.(json|pdf|json\.pending)|stele-(manifest|log)\.json(\.pending)?|stele-report\.pdf)$/i.test(name) ||
+    /\.stele\.[A-Z2-7]{8}\.(json|pdf|json\.pending)$/.test(name)
+  );
+}
+
+/** What a proof consists of: losing one of these can lose a signature for good. PDFs can be made again. */
+export function isSteleProof(name: string): boolean {
+  return isSteleArtifact(name) && !/\.pdf$/i.test(name);
 }
 
 function globToRegExp(glob: string): RegExp {

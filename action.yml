@@ -15,8 +15,8 @@ inputs:
     description: Passphrase of that key file. Pass a secret.
     required: true
   network:
-    description: testnet or mainnet.
-    default: testnet
+    description: mainnet or testnet.
+    default: mainnet
   exclude:
     description: Patterns to leave out of folders, one per line.
     default: ""
@@ -28,7 +28,7 @@ inputs:
     default: ""
   version:
     description: Version of stele-cli to use.
-    default: 0.4.0
+    default: 0.5.0
 
 runs:
   using: composite

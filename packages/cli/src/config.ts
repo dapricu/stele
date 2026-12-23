@@ -4,7 +4,7 @@ import { CliError } from './chain.js';
 /**
  * Configuration. Precedence: command-line flag > environment variable > default.
  *
- *   --network <name>     STELE_NETWORK       testnet (default) or mainnet. `verify` follows the
+ *   --network <name>     STELE_NETWORK       mainnet (default) or testnet. `verify` follows the
  *                                             receipt's network unless one is given.
  *   --algod <url>        STELE_ALGOD_URL     comma-separated; the flag may repeat. sign uses the
  *                                             first; verify reads the block from all and
@@ -55,7 +55,7 @@ export function parseNetwork(text: string): NetworkName {
 export function resolveConfig(flags: ConfigFlags, env: NodeJS.ProcessEnv = process.env): Config {
   const fromEnvList = (v?: string) => (v ? v.split(',').map((s) => s.trim()).filter(Boolean) : undefined);
   const netText = flags.network ?? env.STELE_NETWORK;
-  const network = netText === undefined ? 'testnet' : parseNetwork(netText);
+  const network = netText === undefined ? 'mainnet' : parseNetwork(netText);
   const algod = flags.algod?.length ? flags.algod : fromEnvList(env.STELE_ALGOD_URL);
   const indexer = flags.indexer?.length ? flags.indexer : fromEnvList(env.STELE_INDEXER_URL);
   const key = flags.key ?? env.STELE_KEY_FILE;

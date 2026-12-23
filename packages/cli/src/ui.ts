@@ -57,7 +57,7 @@ export function status(style: Style, good: boolean, word: string): string {
  * escapes instead of being sent to the terminal, so text from receipts,
  * notes, file names or servers cannot move the cursor or repaint lines.
  */
-const UNSAFE_CHARS = /[\u0000-\u001f\u007f-\u009f​-‏‪-‮⁦-⁩﻿]/g;
+const UNSAFE_CHARS = /[\u0000-\u001f\u007f-\u009f\u061c\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]/g;
 
 export function clean(text: string): string {
   return text.replace(UNSAFE_CHARS, (c) => {

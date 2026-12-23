@@ -85,7 +85,7 @@ async function publish(action: 'link' | 'unlink', ref: IdentityRef, cfg: Config,
     log(s.bold('Now complete the other half, so verifiers can confirm the link:'));
     for (const line of identityInstructions(ref, ctx.sender, explorerAccountUrl(ctx.network, ctx.sender))) log(`  ${line}`);
     log('');
-    log(s.dim(`  Check it any time with: stele identity${cfg.network === 'mainnet' ? ' --network mainnet' : ''}`));
+    log(s.dim(`  Check it any time with: stele identity${cfg.network === 'testnet' ? ' --network testnet' : ''}`));
   } else {
     log(s.dim('  You can now also remove the address from that identity’s record.'));
   }

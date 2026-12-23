@@ -1,12 +1,28 @@
-import { existsSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { basename } from 'node:path';
-import { RECEIPT_SUFFIX, buildReceipts, fingerprint, prepareAttestation, serializeReceipt, toHex, utf8 } from '@stele/core';
+import {
+  ManifestError,
+  RECEIPT_SUFFIX,
+  buildReceipts,
+  bytesEqual,
+  fingerprint,
+  folderMatches,
+  parseManifest,
+  parseReceipt,
+  prepareAttestation,
+  serializeReceipt,
+  toHex,
+  utf8,
+  type Receipt,
+} from '@stele/core';
 import { pdfCommand } from './certificate.js';
 import { CliError } from './chain.js';
 import type { Config } from './config.js';
 import { expandFileArgs, hashFile, pathKey } from './files.js';
-import { buildFolderManifest, isInside, manifestPathFor, parseExcludes, type FolderManifest } from './folder.js';
-import { keyDescription, openSigningContext, sendSelfPayment } from './submit.js';
+import { buildFolderManifest, checkFolder, isInside, manifestPathFor, parseExcludes, type FolderManifest } from './folder.js';
+import { hasLog, logPathFor, readLogChain } from './logfile.js';
+import { certificatePathFor, extraReceiptPath, receiptsFor } from './receipts.js';
+import { keyDescription, openSigningContext, sendSelfPayment, signingAddress } from './submit.js';
 import { clean, listShort, plural, row, type Style } from './ui.js';
 
 export interface SignOptions {
@@ -29,14 +45,20 @@ export interface SignOptions {
  *
  * A folder is signed through its manifest: a list of its files and their
  * fingerprints, written next to the folder and signed like any other file.
+ *
+ * If another account signed the same thing before, this signature is added
+ * next to that one, in a receipt of its own.
  */
 export async function signCommand(fileArgs: string[], cfg: Config, opts: SignOptions): Promise<number> {
   const { log, style: s } = opts;
   const files = expandFileArgs(fileArgs);
+  const sender = signingAddress(cfg);
   const targets = files.map((given) => {
     const isFolder = statSync(given).isDirectory();
     const path = isFolder ? manifestPathFor(given) : given;
-    return { given, isFolder, path, receipt: path + RECEIPT_SUFFIX, pending: path + RECEIPT_SUFFIX + '.pending' };
+    const earlier = earlierSignatures(path, sender, cfg);
+    const receipt = earlier.length > 0 && sender !== undefined ? extraReceiptPath(path, sender) : path + RECEIPT_SUFFIX;
+    return { given, isFolder, path, earlier, receipt, pending: receipt + '.pending' };
   });
   const folders = targets.filter((t) => t.isFolder);
   parseExcludes(opts.exclude ?? []); // report a bad pattern before doing any work
@@ -51,8 +73,8 @@ export async function signCommand(fileArgs: string[], cfg: Config, opts: SignOpt
     }
   }
   for (const t of targets) {
-    if (t.isFolder && existsSync(t.path)) {
-      throw new CliError(`${t.path} already exists: this folder was signed before. Move it and its receipt somewhere safe first.`);
+    if (t.isFolder && existsSync(t.path) && opts.exclude?.length) {
+      throw new CliError(`${t.path} already exists: the folder was signed before, and what to leave out was decided then. Remove --exclude to sign the same list.`);
     }
     for (const p of [t.receipt, t.pending]) {
       if (existsSync(p)) {
@@ -70,11 +92,19 @@ export async function signCommand(fileArgs: string[], cfg: Config, opts: SignOpt
   for (const t of targets) {
     if (t.isFolder) {
       log(s.dim(`Fingerprinting the files in ${clean(t.given)}…`));
-      const manifest = await buildFolderManifest(t.given, opts.exclude);
+      const manifest = existsSync(t.path) ? await reuseManifest(t.given, t.path) : await buildFolderManifest(t.given, opts.exclude);
       manifests.set(t.path, manifest);
       hashed.push({ name: basename(t.path), hash: fingerprint(utf8(manifest.text)) });
     } else {
       hashed.push({ name: basename(t.path), hash: (await hashFile(t.path)).sha512 });
+    }
+    const { hash } = hashed.at(-1)!;
+    const stale = t.earlier.find((r) => !bytesEqual(r.file.hash, hash));
+    if (stale) {
+      throw new CliError(`${t.given} has changed since ${stale.signer} signed it, so you would not be signing the same thing. Move the earlier receipts somewhere safe first.`);
+    }
+    if (hasLog(t.path) && !bytesEqual(readLogChain(logPathFor(t.path)).anchors.at(-1)!.hash, hash)) {
+      throw new CliError(`${t.given} is a log with content that is not anchored yet. Anchor it first (stele log); then your signature stays valid while the log grows.`);
     }
   }
   const prepared = prepareAttestation(hashed, { tag: opts.tag });
@@ -94,6 +124,9 @@ export async function signCommand(fileArgs: string[], cfg: Config, opts: SignOpt
     log(row(s, 'folder', `${clean(f.given)} ${s.dim(`· ${plural(m.count, 'file')}, ${fmtSize(m.bytes)}`)}`));
     if (m.excluded.length > 0) log(row(s, 'left out', `${listShort(m.excluded)} ${s.dim('(not signed)')}`));
   }
+  for (const t of targets) {
+    for (const r of t.earlier) log(row(s, 'signed before', `${r.signer} ${s.dim(`(${files.length > 1 ? clean(t.given) + ', ' : ''}according to its receipt)`)}`));
+  }
   log(row(s, 'signer', ctx.sender));
   log(row(s, 'key', keyDescription(ctx, s)));
   if (opts.tag !== undefined) log(row(s, 'tag', `${opts.tag} ${s.dim('(public)')}`));
@@ -112,7 +145,7 @@ export async function signCommand(fileArgs: string[], cfg: Config, opts: SignOpt
       try {
         targets.forEach((t, i) => {
           const manifest = manifests.get(t.path);
-          if (manifest) writeNew(t.path, manifest.text);
+          if (manifest && !manifest.reused) writeNew(t.path, manifest.text);
           writeNew(t.pending, serializeReceipt(drafts[i]!));
         });
       } catch (e) {
@@ -143,7 +176,7 @@ export async function signCommand(fileArgs: string[], cfg: Config, opts: SignOpt
   }
   for (const f of folders) log(row(s, 'manifest', clean(f.path)));
   if (files.length === 1) log(row(s, 'receipt', clean(targets[0]!.receipt)));
-  else log(row(s, 'receipts', `${files.length} × <file>${RECEIPT_SUFFIX}, next to each file`));
+  else log(row(s, 'receipts', `${files.length}, next to each file`));
   log('');
   log(
     `${s.ok ? s.ok + ' ' : ''}${s.bold('Signed.')} ${s.dim(
@@ -158,7 +191,7 @@ export async function signCommand(fileArgs: string[], cfg: Config, opts: SignOpt
     for (const t of targets) {
       log('');
       try {
-        worst = Math.max(worst, await pdfCommand(t.path, cfg, { version: opts.version, log, style: s }));
+        worst = Math.max(worst, await pdfCommand(t.path, cfg, { receipt: t.receipt, out: certificatePathFor(t.path, t.receipt), version: opts.version, log, style: s }));
       } catch (e) {
         // Signing already succeeded; make that unmistakable.
         log(row(s, 'certificate', s.yellow(`not written: ${clean((e as Error).message)}`)));
@@ -169,6 +202,51 @@ export async function signCommand(fileArgs: string[], cfg: Config, opts: SignOpt
     return worst;
   }
   return 0;
+}
+
+/**
+ * Receipts already next to a file. Another account's are fine: this signature
+ * is added beside them. One's own, or one that cannot be read, is not.
+ */
+function earlierSignatures(path: string, sender: string | undefined, cfg: Config): Receipt[] {
+  return receiptsFor(path).map((p) => {
+    let r: Receipt;
+    try {
+      r = parseReceipt(readFileSync(p, 'utf8'));
+    } catch (e) {
+      throw new CliError(`${p} already exists, but it cannot be read (${(e as Error).message}). Move it somewhere safe first.`);
+    }
+    if (sender === undefined || r.signer === sender) {
+      throw new CliError(`${p} already exists${sender ? ': this account signed it before' : ''}. Move it somewhere safe first: it holds the only copy of that signature's salt.`);
+    }
+    if (r.network !== cfg.network) {
+      throw new CliError(`${p} already exists, for a signature on ${r.network}, and this one would be on ${cfg.network}. Move it somewhere else first.`);
+    }
+    return r;
+  });
+}
+
+/** Sign the manifest that is already there, after checking that the folder still matches it. */
+async function reuseManifest(folder: string, path: string): Promise<FolderManifest & { reused: true }> {
+  const text = readFileSync(path, 'utf8');
+  try {
+    const manifest = parseManifest(text);
+    const check = await checkFolder(folder, manifest);
+    if (!folderMatches(check)) {
+      throw new CliError(`${folder} has changed since ${path} was made, so you would not be signing the same thing. Move the manifest and its receipts somewhere safe first.`);
+    }
+    return {
+      text,
+      count: manifest.files.length,
+      bytes: manifest.files.reduce((sum, f) => sum + f.size, 0),
+      exclude: manifest.exclude,
+      excluded: check.excluded,
+      reused: true,
+    };
+  } catch (e) {
+    if (e instanceof ManifestError) throw new CliError(`${path} already exists and cannot be used: ${e.message}`);
+    throw e;
+  }
 }
 
 function fmtSize(bytes: number): string {

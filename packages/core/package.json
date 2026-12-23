@@ -1,6 +1,6 @@
 {
   "name": "@stele/core",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "description": "Stele protocol core: SHA-512 fingerprints, Merkle tree, note, receipt and folder manifest encoding, verification. Runs in Node and browsers.",
   "license": "Apache-2.0",
   "type": "module",

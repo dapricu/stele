@@ -156,5 +156,29 @@ const manifestText = [
 ].join('\n');
 vectors.manifest = { folder: 'files', exclude: ['*.tmp', '.git'], text: manifestText, hash: hex(sha512(Buffer.from(manifestText, 'utf8'))) };
 
+// --- log: three anchors of a file that grows, the last one without changes ---
+const u64 = (n) => {
+  const b = Buffer.alloc(8);
+  b.writeBigUInt64BE(BigInt(n));
+  return b;
+};
+const logId = sha512(Buffer.from('a fixed id, only for this vector')).subarray(0, 32);
+const logText = Buffer.from('day 1\nday 2\nday 3\n', 'utf8');
+const logAnchors = [];
+let previousRoot = Buffer.alloc(64);
+[6, 18, 18].forEach((size, i) => {
+  const seq = i + 1;
+  const hash = sha512(logText.subarray(0, size));
+  previousRoot = sha512(Buffer.concat([Buffer.from('stele-log'), logId, SALTS[i], previousRoot, u64(seq), u64(size), hash]));
+  const note = Buffer.concat([
+    Buffer.from('stele1:'), Buffer.from([0x85, 0xa3]), Buffer.from('alg'), Buffer.from([0xa6]), Buffer.from('sha512'),
+    Buffer.from([0xa3]), Buffer.from('log'), Buffer.from([0xc4, 32]), logId,
+    Buffer.from([0xa4]), Buffer.from('root'), Buffer.from([0xc4, 64]), previousRoot,
+    Buffer.from([0xa3]), Buffer.from('seq'), Buffer.from([seq]), Buffer.from([0xa1]), Buffer.from('v'), Buffer.from([1]),
+  ]);
+  logAnchors.push({ seq, size, hash: hex(hash), salt: hex(SALTS[i]), root: hex(previousRoot), note: hex(note) });
+});
+vectors.log = { id: hex(logId), text: logText.toString('utf8'), anchors: logAnchors };
+
 writeFileSync(join(here, 'vectors.json'), JSON.stringify(vectors, null, 2) + '\n');
 console.log('wrote test-vectors/vectors.json');

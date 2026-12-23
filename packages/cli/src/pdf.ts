@@ -49,15 +49,15 @@ export interface CertificateInput {
   version: string;
 }
 
-const A4 = { w: 595.28, h: 841.89 };
-const M = 56; // page margin
-const INK = rgb(0.07, 0.09, 0.13);
-const MUTED = rgb(0.42, 0.45, 0.5);
-const ACCENT = rgb(0.05, 0.33, 0.33);
-const RULE = rgb(0.87, 0.89, 0.91);
+export const A4 = { w: 595.28, h: 841.89 };
+export const M = 56; // page margin
+export const INK = rgb(0.07, 0.09, 0.13);
+export const MUTED = rgb(0.42, 0.45, 0.5);
+export const ACCENT = rgb(0.05, 0.33, 0.33);
+export const RULE = rgb(0.87, 0.89, 0.91);
 const PANEL = rgb(0.965, 0.97, 0.975);
-const OK = rgb(0.07, 0.47, 0.29);
-const WHITE = rgb(1, 1, 1);
+export const OK = rgb(0.07, 0.47, 0.29);
+export const WHITE = rgb(1, 1, 1);
 
 interface Fonts {
   sans: PDFFont;
@@ -302,7 +302,7 @@ function text(page: PDFPage, t: string, x: number, y: number, font: PDFFont, siz
 }
 
 /** Letter-spaced text (for small caps labels). */
-function spaced(page: PDFPage, t: string, x: number, y: number, font: PDFFont, size: number, color: RGB, tracking: number) {
+export function spaced(page: PDFPage, t: string, x: number, y: number, font: PDFFont, size: number, color: RGB, tracking: number) {
   let cx = x;
   for (const ch of t) {
     page.drawText(ch, { x: cx, y, font, size, color });
@@ -310,7 +310,7 @@ function spaced(page: PDFPage, t: string, x: number, y: number, font: PDFFont, s
   }
 }
 
-function spacedWidth(t: string, font: PDFFont, size: number, tracking: number): number {
+export function spacedWidth(t: string, font: PDFFont, size: number, tracking: number): number {
   return [...t].reduce((w, ch) => w + font.widthOfTextAtSize(ch, size) + tracking, 0) - tracking;
 }
 
@@ -367,7 +367,7 @@ function hexLines(hex: string): string[] {
   return lines;
 }
 
-function fmtDate(d: Date, seconds = false): string {
+export function fmtDate(d: Date, seconds = false): string {
   const iso = d.toISOString();
   return `${iso.slice(0, 10)} ${iso.slice(11, seconds ? 19 : 16)} UTC`;
 }
