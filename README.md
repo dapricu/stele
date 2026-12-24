@@ -1,6 +1,16 @@
 # Stele
 
-*Developed by **shark.lumirogue.algo**. Website: <https://stele.lumirogue.com>.*
+[![npm version](https://img.shields.io/npm/v/stele-cli?label=npm&color=0b5d63)](https://www.npmjs.com/package/stele-cli)
+[![CI](https://github.com/dapricu/stele/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/dapricu/stele/actions/workflows/ci.yml)
+[![License: Apache 2.0](https://img.shields.io/badge/license-Apache--2.0-0b5d63)](LICENSE)
+
+**[Website](https://stele.lumirogue.com)** ·
+[Install](#install) · [Usage](#usage) · [Protocol](#protocol) ·
+[Paper](docs/stele-paper-v5.pdf)
+
+[![Stele: signed records that anyone can check](website/site/og.png)](https://stele.lumirogue.com)
+
+*Developed by **shark.lumirogue.algo**.*
 
 Stele proves that **a specific Algorand account signed a specific file before a
 specific date**. The account is a native **Falcon-1024** (post-quantum) account,
